@@ -6,13 +6,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import Link from "next/link";
-import { useCreateUser } from "@/hooks/useApi";
+import { useCreateUser, useUsers } from "@/hooks/useApi";
 import { RequireAdmin } from "@/components/auth/require-admin";
 import { toApiRole, type UserRole } from "@/lib/roles";
 
 function CreateUserContent() {
     const router = useRouter();
     const { mutate: createUser, loading: creating } = useCreateUser();
+    const { data: ownersData } = useUsers({ role: "pemilik" });
+    const owners = ownersData?.items || [];
 
     const [formData, setFormData] = useState({
         username: "",
@@ -21,6 +23,7 @@ function CreateUserContent() {
         email: "",
         phone: "",
         role: "owner" as UserRole,
+        pemilik_id: "",
     });
     const [error, setError] = useState("");
 
@@ -53,6 +56,11 @@ function CreateUserContent() {
             return;
         }
 
+        if (formData.role === "peternak" && !formData.pemilik_id) {
+            setError("Peternak wajib memiliki Pemilik yang menaungi");
+            return;
+        }
+
         const payload = {
             username: formData.username,
             password: formData.password,
@@ -60,6 +68,7 @@ function CreateUserContent() {
             email: formData.email,
             phone: formData.phone || undefined,
             role: toApiRole(formData.role),
+            pemilik_id: formData.role === "peternak" ? formData.pemilik_id : undefined,
         };
 
         const result = await createUser(payload);
@@ -150,7 +159,7 @@ function CreateUserContent() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-700 mb-1">No. Telepon</label>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">No. HP</label>
                                     <Input
                                         name="phone"
                                         value={formData.phone}
@@ -164,12 +173,41 @@ function CreateUserContent() {
                         {/* Section: Hak Akses */}
                         <div>
                             <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Hak Akses</h2>
-                            <div className="max-w-xs">
-                                <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-                                <Select name="role" value={formData.role} onChange={handleChange}>
-                                    <option value="owner">Owner</option>
-                                    <option value="admin">Admin</option>
-                                </Select>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
+                                    <Select name="role" value={formData.role} onChange={handleChange}>
+                                        <option value="owner">Owner (Pemilik)</option>
+                                        <option value="peternak">Peternak</option>
+                                        <option value="admin">Admin</option>
+                                    </Select>
+                                </div>
+
+                                {formData.role === "peternak" && (
+                                    <div>
+                                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                                            Pemilik yang Menaungi <span className="text-red-500">*</span>
+                                        </label>
+                                        <Select
+                                            name="pemilik_id"
+                                            value={formData.pemilik_id}
+                                            onChange={handleChange}
+                                            required
+                                        >
+                                            <option value="">-- Pilih Pemilik --</option>
+                                            {owners.map((owner) => (
+                                                <option key={owner.id} value={owner.id}>
+                                                    {owner.full_name || owner.username} ({owner.email})
+                                                </option>
+                                            ))}
+                                        </Select>
+                                        {owners.length === 0 && (
+                                            <p className="text-xs text-amber-600 mt-1">
+                                                Belum ada user Pemilik terdaftar. Buat user Pemilik terlebih dahulu.
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
 

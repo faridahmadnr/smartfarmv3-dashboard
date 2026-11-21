@@ -2,21 +2,22 @@ import type { BackendRole, UserRole } from "@/types";
 
 export type { BackendRole, UserRole } from "@/types";
 
-export const USER_ROLES: readonly UserRole[] = ["admin", "owner"] as const;
+export const USER_ROLES: readonly UserRole[] = ["admin", "owner", "peternak"] as const;
 
 export const DEFAULT_ROLE: UserRole = "owner";
 
 export function isUserRole(value: unknown): value is UserRole {
-    return value === "admin" || value === "owner";
+    return value === "admin" || value === "owner" || value === "peternak";
 }
 
 export function normalizeRole(raw: unknown): UserRole {
     switch (raw) {
         case "admin":
             return "admin";
+        case "peternak":
+            return "peternak";
         case "owner":
         case "pemilik":
-        case "peternak":
             return "owner";
         default:
             return DEFAULT_ROLE;
@@ -24,7 +25,9 @@ export function normalizeRole(raw: unknown): UserRole {
 }
 
 export function toApiRole(role: UserRole): BackendRole {
-    return role === "admin" ? "admin" : "pemilik";
+    if (role === "admin") return "admin";
+    if (role === "peternak") return "peternak";
+    return "pemilik";
 }
 
 export function isAdminRole(role: string | null | undefined): boolean {
@@ -33,6 +36,10 @@ export function isAdminRole(role: string | null | undefined): boolean {
 
 export function isOwnerRole(role: string | null | undefined): boolean {
     return normalizeRole(role) === "owner";
+}
+
+export function isPeternakRole(role: string | null | undefined): boolean {
+    return normalizeRole(role) === "peternak";
 }
 
 export const ADMIN_ONLY_PATHS = ["/users", "/manajemen-kandang"] as const;

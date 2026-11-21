@@ -49,7 +49,7 @@ export function getRoleLabel(role: string): string {
         case "pemilik":
             return "Owner";
         case "peternak":
-            return "Owner";
+            return "Peternak";
         default:
             return role;
     }

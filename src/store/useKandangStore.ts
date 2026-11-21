@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { kandangApi } from '@/lib/api';
 
-export type KandangType = 'Broiler' | 'Layer';
+export type KandangType = 'Closed House' | 'Open House';
 export type KandangStatus = 'Aktif' | 'Nonaktif';
 
 export interface Kandang {
@@ -15,6 +15,10 @@ export interface Kandang {
   isActive: boolean;
   lokasi?: string;
   pemilikName?: string;
+  panjang?: number;
+  lebar?: number;
+  luas?: number;
+  tipe_kandang?: KandangType;
 }
 
 export interface KandangPayload {
@@ -24,6 +28,10 @@ export interface KandangPayload {
   capacity: number;
   isActive: boolean;
   pemilikId?: string;
+  panjang?: number;
+  lebar?: number;
+  luas?: number;
+  tipe_kandang?: KandangType;
 }
 
 export interface KandangStore {
@@ -61,25 +69,34 @@ type ApiKandang = {
   kode: string;
   lokasi?: string;
   kapasitas?: number;
+  panjang?: number;
+  lebar?: number;
+  luas?: number;
+  tipe_kandang?: string;
   deskripsi?: string;
   is_active: boolean;
   pemilik_id?: string;
   pemilik_name?: string;
 };
 
-// Backend only stores an is_active flag; type/batch are derived for the UI.
+// Backend stores tipe_kandang, panjang, lebar, and luas.
 function mapApiKandang(k: ApiKandang): Kandang {
+  const tipe: KandangType = k.tipe_kandang === 'Open House' ? 'Open House' : 'Closed House';
   return {
     id: k.id,
     name: k.nama,
     code: k.kode,
     batch: k.kode,
-    type: 'Broiler',
+    type: tipe,
     capacity: k.kapasitas ?? 0,
     sensorCount: 0,
     isActive: k.is_active,
     lokasi: k.lokasi,
     pemilikName: k.pemilik_name,
+    panjang: k.panjang,
+    lebar: k.lebar,
+    luas: k.luas,
+    tipe_kandang: tipe,
   };
 }
 
@@ -158,6 +175,10 @@ export const useKandangStore = create<KandangStore>((set, get) => ({
         nama: payload.name,
         kode,
         kapasitas: payload.capacity,
+        panjang: payload.panjang,
+        lebar: payload.lebar,
+        luas: payload.luas,
+        tipe_kandang: payload.tipe_kandang || payload.type || 'Closed House',
         pemilik_id: payload.pemilikId,
       });
       const created = extractSingleData(response);
@@ -168,8 +189,12 @@ export const useKandangStore = create<KandangStore>((set, get) => ({
             name: payload.name,
             code: kode,
             batch: kode,
-            type: payload.type,
+            type: payload.type || 'Closed House',
             capacity: payload.capacity,
+            panjang: payload.panjang,
+            lebar: payload.lebar,
+            luas: payload.luas,
+            tipe_kandang: payload.tipe_kandang || payload.type || 'Closed House',
             sensorCount: 0,
             isActive: payload.isActive,
           };
@@ -194,6 +219,10 @@ export const useKandangStore = create<KandangStore>((set, get) => ({
       const response = await kandangApi.update(id, {
         nama: payload.name,
         kapasitas: payload.capacity,
+        panjang: payload.panjang,
+        lebar: payload.lebar,
+        luas: payload.luas,
+        tipe_kandang: payload.tipe_kandang || payload.type || 'Closed House',
         is_active: payload.isActive,
       });
       const updated = extractSingleData(response);
@@ -202,7 +231,17 @@ export const useKandangStore = create<KandangStore>((set, get) => ({
           k.id === id
             ? updated
               ? mapApiKandang(updated)
-              : { ...k, name: payload.name, capacity: payload.capacity, isActive: payload.isActive }
+              : {
+                  ...k,
+                  name: payload.name,
+                  capacity: payload.capacity,
+                  panjang: payload.panjang,
+                  lebar: payload.lebar,
+                  luas: payload.luas,
+                  type: payload.type,
+                  tipe_kandang: payload.tipe_kandang || payload.type,
+                  isActive: payload.isActive,
+                }
             : k
         );
         const selectedKandang =

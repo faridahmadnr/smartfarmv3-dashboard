@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession, signOut } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Navbar } from "@/components/layout/navbar";
 import { NotificationProvider } from "@/components/notification-provider";
@@ -14,6 +15,7 @@ export default function DashboardLayout({
 }: {
     children: React.ReactNode;
 }) {
+    const router = useRouter();
     const { data: session, status } = useSession();
     const { role, status: roleStatus } = useRole();
     const { theme } = useTheme();
@@ -32,9 +34,9 @@ export default function DashboardLayout({
     // Handle unauthenticated (cookie habis / logout dari tab lain)
     useEffect(() => {
         if (status === "unauthenticated") {
-            signOut({ callbackUrl: "/login" });
+            router.replace("/login");
         }
-    }, [status]);
+    }, [status, router]);
 
     // Close sidebar when window resizes to desktop
     useEffect(() => {

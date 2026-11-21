@@ -1,6 +1,6 @@
 // API Response Types matching FastAPI backend
 
-export type UserRole = 'admin' | 'owner';
+export type UserRole = 'admin' | 'owner' | 'peternak';
 
 export type BackendRole = 'admin' | 'pemilik' | 'peternak';
 
@@ -13,6 +13,10 @@ export interface User {
     role: UserRole;
     is_active: boolean;
     pemilik_id?: string;
+    pemilik?: {
+        id: string;
+        full_name: string;
+    };
     created_by_id?: string;
     created_at: string;
     updated_at: string;
@@ -48,6 +52,10 @@ export interface Kandang {
     kode: string;
     lokasi?: string;
     kapasitas?: number;
+    panjang?: number;
+    lebar?: number;
+    luas?: number;
+    tipe_kandang?: "Closed House" | "Open House" | string;
     deskripsi?: string;
     is_active: boolean;
     pemilik_id: string;

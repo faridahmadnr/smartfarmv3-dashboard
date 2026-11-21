@@ -663,7 +663,7 @@ export default function DailyLogsPage() {
                 onClose={() => setShowExport(false)}
                 kandangId={kandangId}
                 kandangName={selectedKandang?.name ?? "Kandang"}
-                kandangType={selectedKandang?.type ?? "Broiler"}
+                kandangType={selectedKandang?.tipe_kandang || selectedKandang?.type || "Closed House"}
             />
         </div>
     );

@@ -218,6 +218,16 @@ export default function DashboardPage() {
                         <p className="text-xs sm:text-sm text-gray-400">
                             {selectedKandang.name}{selectedKandang.lokasi ? ` — ${selectedKandang.lokasi}` : ""}
                         </p>
+                        <span className="inline-flex items-center text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {selectedKandang.tipe_kandang || selectedKandang.type || "Closed House"}
+                        </span>
+                        {selectedKandang.luas ? (
+                            <span className="inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                {selectedKandang.panjang && selectedKandang.lebar
+                                    ? `${selectedKandang.panjang}m × ${selectedKandang.lebar}m (${selectedKandang.luas} m²)`
+                                    : `${selectedKandang.luas} m²`}
+                            </span>
+                        ) : null}
                         {hariKe && (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-full">
                                 <CalendarDays className="w-3 h-3" />Hari ke-{hariKe}

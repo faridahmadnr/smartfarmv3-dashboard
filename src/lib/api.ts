@@ -210,6 +210,10 @@ export const kandangApi = {
         kode: string;
         lokasi?: string;
         kapasitas?: number;
+        panjang?: number;
+        lebar?: number;
+        luas?: number;
+        tipe_kandang?: string;
         deskripsi?: string;
         pemilik_id?: string;
     }, token?: string) => {
@@ -224,6 +228,10 @@ export const kandangApi = {
         nama?: string;
         lokasi?: string;
         kapasitas?: number;
+        panjang?: number;
+        lebar?: number;
+        luas?: number;
+        tipe_kandang?: string;
         deskripsi?: string;
         is_active?: boolean;
         tanggal_mulai_siklus?: string;

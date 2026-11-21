@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,15 +16,20 @@ function getRoleBadge(role: string) {
             return <Badge variant="info">Admin</Badge>;
         case "owner":
         case "pemilik":
-        case "peternak":
             return <Badge variant="success">Owner</Badge>;
+        case "peternak":
+            return <Badge variant="warning">Peternak</Badge>;
         default:
             return <Badge>{role}</Badge>;
     }
 }
 
 function isOwnerRole(role: string) {
-    return role === "owner" || role === "pemilik" || role === "peternak";
+    return role === "owner" || role === "pemilik";
+}
+
+function isPeternakRole(role: string) {
+    return role === "peternak";
 }
 
 function UsersContent() {
@@ -33,6 +38,18 @@ function UsersContent() {
     const { mutate: deleteUser, loading: isDeleting } = useDeleteUser();
     const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
 
+    const users = apiData?.items || [];
+
+    const ownerMap = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const u of users) {
+            if (isOwnerRole(u.role)) {
+                map.set(u.id, u.full_name || u.username);
+            }
+        }
+        return map;
+    }, [users]);
+
     if (loading) {
         return (
             <div className="flex justify-center py-12">
@@ -40,8 +57,6 @@ function UsersContent() {
             </div>
         );
     }
-
-    const users = apiData?.items || [];
 
     const handleDelete = async () => {
         if (!deleteTarget) return;
@@ -58,7 +73,7 @@ function UsersContent() {
                 onConfirm={handleDelete}
                 title="Hapus User"
                 message="Apakah Anda yakin ingin menghapus user ini?"
-                itemName={deleteTarget?.full_name}
+                itemName={deleteTarget?.full_name || deleteTarget?.username}
                 isLoading={isDeleting}
             />
 
@@ -109,7 +124,7 @@ function UsersContent() {
 
             {/* Stats */}
             {users.length > 0 && (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Card>
                         <CardContent className="p-4">
                             <div className="text-sm text-gray-500">Total Users</div>
@@ -129,6 +144,14 @@ function UsersContent() {
                             <div className="text-sm text-gray-500">Owner</div>
                             <div className="text-2xl font-bold text-green-600 mt-1">
                                 {users.filter((u) => isOwnerRole(u.role)).length}
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardContent className="p-4">
+                            <div className="text-sm text-gray-500">Peternak</div>
+                            <div className="text-2xl font-bold text-amber-600 mt-1">
+                                {users.filter((u) => isPeternakRole(u.role)).length}
                             </div>
                         </CardContent>
                     </Card>
@@ -157,11 +180,11 @@ function UsersContent() {
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
                                                         <span className="text-sm font-medium text-green-700">
-                                                            {user.full_name.charAt(0).toUpperCase()}
+                                                            {(user.full_name || user.username || "U").charAt(0).toUpperCase()}
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-medium text-gray-900">{user.full_name}</p>
+                                                        <p className="text-sm font-medium text-gray-900">{user.full_name || user.username}</p>
                                                         <p className="text-xs text-gray-500">@{user.username}</p>
                                                     </div>
                                                 </div>
@@ -169,9 +192,9 @@ function UsersContent() {
                                             <td className="py-4 px-6">
                                                 <div className="flex flex-col gap-1">
                                                     {getRoleBadge(user.role)}
-                                                    {isOwnerRole(user.role) && user.pemilik && (
-                                                        <span className="text-xs text-gray-400">
-                                                            Pemilik: {user.pemilik.full_name}
+                                                    {isPeternakRole(user.role) && (user.pemilik?.full_name || (user.pemilik_id ? ownerMap.get(user.pemilik_id) : null)) && (
+                                                        <span className="text-xs text-gray-500">
+                                                            Pemilik: {user.pemilik?.full_name || ownerMap.get(user.pemilik_id!)}
                                                         </span>
                                                     )}
                                                 </div>

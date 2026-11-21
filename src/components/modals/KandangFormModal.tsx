@@ -39,7 +39,15 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
     const isEdit = !!editingKandang;
 
     const [name, setName] = useState(editingKandang?.name ?? "");
-    const [type, setType] = useState<KandangType>(editingKandang?.type ?? "Broiler");
+    const [type, setType] = useState<KandangType>(
+        editingKandang?.type === "Open House" ? "Open House" : "Closed House"
+    );
+    const [panjang, setPanjang] = useState(
+        editingKandang?.panjang != null ? String(editingKandang.panjang) : ""
+    );
+    const [lebar, setLebar] = useState(
+        editingKandang?.lebar != null ? String(editingKandang.lebar) : ""
+    );
     const [capacity, setCapacity] = useState(
         editingKandang ? String(editingKandang.capacity) : ""
     );
@@ -47,6 +55,10 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
     const [owners, setOwners] = useState<OwnerOption[]>([]);
     const [ownersLoading, setOwnersLoading] = useState(false);
     const [pemilikId, setPemilikId] = useState("");
+
+    const pNum = parseFloat(panjang) || 0;
+    const lNum = parseFloat(lebar) || 0;
+    const computedLuas = pNum > 0 && lNum > 0 ? Math.round(pNum * lNum * 100) / 100 : (editingKandang?.luas ?? 0);
 
     // Admin wajib memilih Owner pemilik kandang; tanpa ini backend assign ke akun admin.
     useEffect(() => {
@@ -79,9 +91,17 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
             return;
         }
 
+        const p = parseFloat(panjang) || 0;
+        const l = parseFloat(lebar) || 0;
+        const luas = p > 0 && l > 0 ? Math.round(p * l * 100) / 100 : (editingKandang?.luas ?? 0);
+
         const payload = {
             name: name.trim(),
             type,
+            panjang: p > 0 ? p : undefined,
+            lebar: l > 0 ? l : undefined,
+            luas: luas > 0 ? luas : undefined,
+            tipe_kandang: type,
             capacity: parseInt(capacity) || 0,
             isActive,
             pemilikId: requireOwner ? pemilikId : undefined,
@@ -121,13 +141,13 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
                 />
             </div>
 
-            {/* Tipe */}
+            {/* Tipe Kandang */}
             <div>
                 <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
                     Tipe Kandang
                 </label>
                 <div className="grid grid-cols-2 gap-2">
-                    {(["Broiler", "Layer"] as const).map((t) => (
+                    {(["Closed House", "Open House"] as const).map((t) => (
                         <button
                             key={t}
                             type="button"
@@ -135,13 +155,63 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
                             onClick={() => setType(t)}
                             className={`py-2.5 text-sm font-semibold rounded-xl border transition-colors disabled:opacity-60 ${
                                 type === t
-                                    ? "bg-emerald-50 border-emerald-300 text-emerald-700"
+                                    ? "bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm"
                                     : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
                             }`}
                         >
                             {t}
                         </button>
                     ))}
+                </div>
+            </div>
+
+            {/* Dimensi Kandang (P x L) */}
+            <div>
+                <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                    Dimensi Kandang (P × L)
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                    <div>
+                        <div className="relative">
+                            <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={panjang}
+                                onChange={(e) => setPanjang(e.target.value)}
+                                placeholder="Panjang"
+                                disabled={isSubmitting}
+                                className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 pr-8 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-gray-700 placeholder:text-gray-300 disabled:bg-gray-50"
+                            />
+                            <span className="absolute right-3 top-2.5 text-xs font-medium text-gray-400">m</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div className="relative">
+                            <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                value={lebar}
+                                onChange={(e) => setLebar(e.target.value)}
+                                placeholder="Lebar"
+                                disabled={isSubmitting}
+                                className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 pr-8 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-gray-700 placeholder:text-gray-300 disabled:bg-gray-50"
+                            />
+                            <span className="absolute right-3 top-2.5 text-xs font-medium text-gray-400">m</span>
+                        </div>
+                    </div>
+                </div>
+                {/* Auto Calculated Luas Display */}
+                <div className="mt-2 px-3 py-2 bg-emerald-50/70 border border-emerald-100 rounded-xl flex items-center justify-between text-xs text-emerald-800">
+                    <span className="font-medium text-emerald-700">Luas Otomatis (P × L):</span>
+                    <span className="font-bold text-sm text-emerald-900">
+                        {pNum > 0 && lNum > 0
+                            ? `${computedLuas.toLocaleString("id-ID")} m²`
+                            : editingKandang?.luas
+                            ? `${editingKandang.luas.toLocaleString("id-ID")} m²`
+                            : "-"}
+                    </span>
                 </div>
             </div>
 
@@ -155,7 +225,7 @@ function KandangForm({ editingKandang, onClose, onNotify }: FormProps) {
                     min={0}
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
-                    placeholder="0"
+                    placeholder="Contoh: 10000"
                     required
                     disabled={isSubmitting}
                     className="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-gray-700 placeholder:text-gray-300 disabled:bg-gray-50 disabled:text-gray-400"

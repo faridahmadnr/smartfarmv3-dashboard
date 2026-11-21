@@ -92,7 +92,15 @@ export default function SettingsPage() {
 
     const { isOwner, isAdmin } = useRole();
     const { data: kandang, refetch: refetchKandang } = useMyKandang();
-    const [kandangForm, setKandangForm] = useState({ nama: "", lokasi: "", kapasitas: "", deskripsi: "" });
+    const [kandangForm, setKandangForm] = useState({
+        nama: "",
+        lokasi: "",
+        kapasitas: "",
+        deskripsi: "",
+        tipe_kandang: "Closed House",
+        panjang: "",
+        lebar: "",
+    });
     const [savingKandang, setSavingKandang] = useState(false);
     const [kandangError, setKandangError] = useState("");
 
@@ -103,6 +111,9 @@ export default function SettingsPage() {
                 lokasi: kandang.lokasi ?? "",
                 kapasitas: kandang.kapasitas != null ? String(kandang.kapasitas) : "",
                 deskripsi: kandang.deskripsi ?? "",
+                tipe_kandang: kandang.tipe_kandang || "Closed House",
+                panjang: kandang.panjang != null ? String(kandang.panjang) : "",
+                lebar: kandang.lebar != null ? String(kandang.lebar) : "",
             });
         }
     }, [kandang]);
@@ -113,11 +124,17 @@ export default function SettingsPage() {
         setSavingKandang(true);
         setKandangError("");
         try {
+            const p = parseFloat(kandangForm.panjang) || 0;
+            const l = parseFloat(kandangForm.lebar) || 0;
             await kandangApi.update(kandang.id, {
                 nama: kandangForm.nama || undefined,
                 lokasi: kandangForm.lokasi || undefined,
                 kapasitas: kandangForm.kapasitas ? parseInt(kandangForm.kapasitas) : undefined,
                 deskripsi: kandangForm.deskripsi || undefined,
+                tipe_kandang: kandangForm.tipe_kandang || "Closed House",
+                panjang: p > 0 ? p : undefined,
+                lebar: l > 0 ? l : undefined,
+                luas: p > 0 && l > 0 ? Math.round(p * l * 100) / 100 : undefined,
             }, session?.accessToken as string);
             showToast("Informasi kandang berhasil disimpan");
             refetchKandang();
@@ -190,8 +207,8 @@ export default function SettingsPage() {
         switch (role) {
             case "admin":   return <Badge variant="info">Admin</Badge>;
             case "owner":
-            case "pemilik":
-            case "peternak": return <Badge variant="success">Owner</Badge>;
+            case "pemilik": return <Badge variant="success">Owner</Badge>;
+            case "peternak": return <Badge variant="warning">Peternak</Badge>;
             default:        return <Badge>{role}</Badge>;
         }
     };
@@ -341,6 +358,55 @@ export default function SettingsPage() {
                                         onChange={e => setKandangForm({ ...kandangForm, lokasi: e.target.value })}
                                         placeholder="Jl. Contoh No. 1, Kota"
                                     />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Tipe Kandang</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {(["Closed House", "Open House"] as const).map((t) => (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                onClick={() => setKandangForm({ ...kandangForm, tipe_kandang: t })}
+                                                className={`py-2 text-sm font-semibold rounded-xl border transition-colors ${
+                                                    kandangForm.tipe_kandang === t
+                                                        ? "bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm"
+                                                        : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+                                                }`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Dimensi Kandang (P × L)</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div className="relative">
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                value={kandangForm.panjang}
+                                                onChange={e => setKandangForm({ ...kandangForm, panjang: e.target.value })}
+                                                placeholder="Panjang (m)"
+                                            />
+                                        </div>
+                                        <div className="relative">
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                value={kandangForm.lebar}
+                                                onChange={e => setKandangForm({ ...kandangForm, lebar: e.target.value })}
+                                                placeholder="Lebar (m)"
+                                            />
+                                        </div>
+                                    </div>
+                                    {(parseFloat(kandangForm.panjang) > 0 && parseFloat(kandangForm.lebar) > 0) && (
+                                        <p className="text-xs text-emerald-700 font-medium mt-1">
+                                            Luas: {(parseFloat(kandangForm.panjang) * parseFloat(kandangForm.lebar)).toFixed(1)} m²
+                                        </p>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Kapasitas (ekor)</label>

@@ -8,6 +8,7 @@ export interface RoleState {
     role: UserRole | null;
     isAdmin: boolean;
     isOwner: boolean;
+    isPeternak: boolean;
 }
 
 export function useRole(): RoleState {
@@ -19,5 +20,6 @@ export function useRole(): RoleState {
         role,
         isAdmin: role === "admin",
         isOwner: role === "owner",
+        isPeternak: role === "peternak",
     };
 }

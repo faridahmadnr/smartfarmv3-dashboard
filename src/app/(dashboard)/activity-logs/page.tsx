@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
@@ -72,6 +72,12 @@ export default function ActivityLogsPage() {
     const [page, setPage] = useState(1);
     const { data: logsData, loading, error, refetch } = useActivityLogs({ per_page: PER_PAGE, page });
 
+    useEffect(() => {
+        if (status === "authenticated" && session?.user?.role !== "admin") {
+            router.replace("/");
+        }
+    }, [status, session?.user?.role, router]);
+
     if (status === "loading" || loading) {
         return (
             <div className="flex justify-center py-12">
@@ -81,7 +87,6 @@ export default function ActivityLogsPage() {
     }
 
     if (session?.user?.role !== "admin") {
-        router.push("/");
         return null;
     }
 

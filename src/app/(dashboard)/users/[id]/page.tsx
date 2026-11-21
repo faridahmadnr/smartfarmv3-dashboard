@@ -15,6 +15,7 @@ export default function UserDetailPage() {
     const router = useRouter();
     const { data: session, status } = useSession();
     const { data: user, loading, error } = useUser(id as string);
+    const { data: pemilikUser } = useUser(user?.pemilik_id || "");
     const { mutate: deleteUser, loading: deleting } = useDeleteUser();
 
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -144,7 +145,7 @@ export default function UserDetailPage() {
                                     <p className="text-gray-900">{user.email}</p>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-gray-500 mb-1">No. Telepon</label>
+                                    <label className="block text-sm font-medium text-gray-500 mb-1">No. HP</label>
                                     <p className="text-gray-900">{user.phone || "-"}</p>
                                 </div>
                                 <div>
@@ -155,6 +156,16 @@ export default function UserDetailPage() {
                                     <label className="block text-sm font-medium text-gray-500 mb-1">Terakhir Diupdate</label>
                                     <p className="text-gray-900">{formatDate(user.updated_at)}</p>
                                 </div>
+                                {user.role === "peternak" && (user.pemilik?.full_name || pemilikUser?.full_name || user.pemilik_id) && (
+                                    <div className="md:col-span-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                                        <label className="block text-xs font-semibold text-amber-800 uppercase tracking-wide mb-1">
+                                            Pemilik yang Menaungi
+                                        </label>
+                                        <p className="text-sm font-medium text-amber-950">
+                                            {user.pemilik?.full_name || pemilikUser?.full_name || `ID: ${user.pemilik_id}`}
+                                        </p>
+                                    </div>
+                                )}
                             </div>
                         </CardContent>
                     </Card>

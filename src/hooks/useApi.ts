@@ -101,6 +101,10 @@ export interface Kandang {
     kode: string;
     lokasi?: string;
     kapasitas?: number;
+    panjang?: number;
+    lebar?: number;
+    luas?: number;
+    tipe_kandang?: "Closed House" | "Open House" | string;
     deskripsi?: string;
     is_active: boolean;
     pemilik_id: string;

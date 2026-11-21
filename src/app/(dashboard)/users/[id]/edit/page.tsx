@@ -6,19 +6,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import Link from "next/link";
-import { useUser, useUpdateUser, type User } from "@/hooks/useApi";
+import { useUser, useUpdateUser, useUsers, type User } from "@/hooks/useApi";
 import { useRole } from "@/hooks/useRole";
 import { normalizeRole, toApiRole, type UserRole } from "@/lib/roles";
 
 function EditUserForm({ user, id }: { user: User; id: string }) {
     const router = useRouter();
     const { mutate: updateUser, loading: updating } = useUpdateUser();
+    const { data: ownersData } = useUsers({ role: "pemilik" });
+    const owners = ownersData?.items || [];
 
     const [formData, setFormData] = useState({
         full_name: user.full_name || "",
         email: user.email || "",
         phone: user.phone || "",
         role: normalizeRole(user.role) as UserRole,
+        pemilik_id: user.pemilik_id || "",
         is_active: user.is_active ?? true,
     });
     const [error, setError] = useState("");
@@ -43,11 +46,17 @@ function EditUserForm({ user, id }: { user: User; id: string }) {
             return;
         }
 
+        if (formData.role === "peternak" && !formData.pemilik_id) {
+            setError("Peternak wajib memiliki Pemilik yang menaungi");
+            return;
+        }
+
         const payload = {
             full_name: formData.full_name,
             email: formData.email,
             phone: formData.phone || undefined,
             role: toApiRole(formData.role),
+            pemilik_id: formData.role === "peternak" ? formData.pemilik_id : undefined,
             is_active: formData.is_active,
         };
 
@@ -112,7 +121,7 @@ function EditUserForm({ user, id }: { user: User; id: string }) {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                                    No. Telepon
+                                    No. HP
                                 </label>
                                 <Input
                                     name="phone"
@@ -127,10 +136,32 @@ function EditUserForm({ user, id }: { user: User; id: string }) {
                                     Role
                                 </label>
                                 <Select name="role" value={formData.role} onChange={handleChange}>
-                                    <option value="owner">Owner</option>
+                                    <option value="owner">Owner (Pemilik)</option>
+                                    <option value="peternak">Peternak</option>
                                     <option value="admin">Admin</option>
                                 </Select>
                             </div>
+
+                            {formData.role === "peternak" && (
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                                        Pemilik yang Menaungi <span className="text-red-500">*</span>
+                                    </label>
+                                    <Select
+                                        name="pemilik_id"
+                                        value={formData.pemilik_id}
+                                        onChange={handleChange}
+                                        required
+                                    >
+                                        <option value="">-- Pilih Pemilik --</option>
+                                        {owners.map((owner) => (
+                                            <option key={owner.id} value={owner.id}>
+                                                {owner.full_name || owner.username} ({owner.email})
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </div>
+                            )}
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
