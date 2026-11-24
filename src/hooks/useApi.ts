@@ -2,7 +2,25 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { kandangApi, usersApi, sensorDataApi, notificationsApi, activityLogsApi, predictionsApi, deathReportsApi, dailyLogsApi, getNotificationWsUrl } from "@/lib/api";
+import {
+    kandangApi,
+    usersApi,
+    sensorDataApi,
+    notificationsApi,
+    activityLogsApi,
+    predictionsApi,
+    deathReportsApi,
+    dailyLogsApi,
+    pemilikApi,
+    getNotificationWsUrl,
+} from "@/lib/api";
+import type {
+    Peternak,
+    PeternakListParams,
+    PaginationMeta,
+    PeternakCreatePayload,
+    PeternakUpdatePayload,
+} from "@/types";
 
 // Suppress SESSION_EXPIRED errors — the overlay in the layout handles redirect
 function parseError(err: unknown): string | null {
@@ -550,36 +568,6 @@ export function useCreateUser() {
                 const errorMsg = err instanceof Error ? err.message : "Failed to create";
                 setError(errorMsg);
                 return { success: false, error: errorMsg };
-            } finally {
-                setLoading(false);
-            }
-        },
-        [session?.accessToken]
-    );
-
-    return { mutate, loading, error };
-}
-
-export function useCreatePeternak() {
-    const { data: session } = useSession();
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    const mutate = useCallback(
-        async (data: Parameters<typeof usersApi.create>[0]): Promise<{ success: boolean; data?: User }> => {
-            if (!session?.accessToken) {
-                return { success: false };
-            }
-
-            setLoading(true);
-            setError(null);
-
-            try {
-                const response = await usersApi.create(data, session.accessToken);
-                return { success: true, data: response as unknown as User };
-            } catch (err) {
-                setError(parseError(err));
-                return { success: false };
             } finally {
                 setLoading(false);
             }
@@ -1237,3 +1225,186 @@ export function useNotificationWebSocket(
 
     return { connected };
 }
+
+// ==========================================
+// Pemilik - Peternak Management Hooks
+// ==========================================
+
+export function usePeternaks(params?: PeternakListParams) {
+    const { data: session, status } = useSession();
+    const { page = 1, per_page = 10, search, is_active } = params ?? {};
+    const [data, setData] = useState<{ items: Peternak[]; meta: PaginationMeta | null }>({
+        items: [],
+        meta: null,
+    });
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const refetch = useCallback(async () => {
+        if (status === "loading") return;
+        if (!session?.accessToken) {
+            setLoading(false);
+            return;
+        }
+
+        setLoading(true);
+        setError(null);
+
+        try {
+            const response = await pemilikApi.listPeternak(
+                { page, per_page, search, is_active },
+                session.accessToken
+            );
+            const items = Array.isArray(response?.data) ? response.data : [];
+            const meta = response?.meta || null;
+            setData({ items, meta });
+        } catch (err) {
+            console.error("Peternaks fetch error:", err);
+            setError(parseError(err));
+        } finally {
+            setLoading(false);
+        }
+    }, [session?.accessToken, status, page, per_page, search, is_active]);
+
+    useEffect(() => {
+        if (status === "loading") return;
+        if (status === "authenticated" && session?.accessToken) {
+            refetch();
+        } else if (status === "unauthenticated") {
+            setLoading(false);
+        }
+    }, [status, session?.accessToken, refetch]);
+
+    return {
+        peternaks: data.items,
+        meta: data.meta,
+        loading,
+        error,
+        refetch,
+    };
+}
+
+export function useCreatePeternak() {
+    const { data: session } = useSession();
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const mutate = useCallback(
+        async (payload: PeternakCreatePayload): Promise<{ success: boolean; data?: Peternak; error?: string; rawError?: unknown }> => {
+            if (!session?.accessToken) {
+                return { success: false, error: "No access token" };
+            }
+
+            setLoading(true);
+            setError(null);
+
+            try {
+                const response = await pemilikApi.createPeternak(payload, session.accessToken);
+                return { success: true, data: response?.data };
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "Gagal menambahkan peternak";
+                setError(errorMsg);
+                return { success: false, error: errorMsg, rawError: err };
+            } finally {
+                setLoading(false);
+            }
+        },
+        [session?.accessToken]
+    );
+
+    return { mutate, loading, error };
+}
+
+export function useUpdatePeternak() {
+    const { data: session } = useSession();
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const mutate = useCallback(
+        async (id: string, payload: PeternakUpdatePayload): Promise<{ success: boolean; data?: Peternak; error?: string; rawError?: unknown }> => {
+            if (!session?.accessToken) {
+                return { success: false, error: "No access token" };
+            }
+
+            setLoading(true);
+            setError(null);
+
+            try {
+                const response = await pemilikApi.updatePeternak(id, payload, session.accessToken);
+                return { success: true, data: response?.data };
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "Gagal memperbarui peternak";
+                setError(errorMsg);
+                return { success: false, error: errorMsg, rawError: err };
+            } finally {
+                setLoading(false);
+            }
+        },
+        [session?.accessToken]
+    );
+
+    return { mutate, loading, error };
+}
+
+export function useDeactivatePeternak() {
+    const { data: session } = useSession();
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const mutate = useCallback(
+        async (id: string): Promise<{ success: boolean; error?: string; rawError?: unknown }> => {
+            if (!session?.accessToken) {
+                return { success: false, error: "No access token" };
+            }
+
+            setLoading(true);
+            setError(null);
+
+            try {
+                await pemilikApi.deactivatePeternak(id, session.accessToken);
+                return { success: true };
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "Gagal menonaktifkan peternak";
+                setError(errorMsg);
+                return { success: false, error: errorMsg, rawError: err };
+            } finally {
+                setLoading(false);
+            }
+        },
+        [session?.accessToken]
+    );
+
+    return { mutate, loading, error };
+}
+
+export function useReactivatePeternak() {
+    const { data: session } = useSession();
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const mutate = useCallback(
+        async (id: string): Promise<{ success: boolean; error?: string; rawError?: unknown }> => {
+            if (!session?.accessToken) {
+                return { success: false, error: "No access token" };
+            }
+
+            setLoading(true);
+            setError(null);
+
+            try {
+                await pemilikApi.reactivatePeternak(id, session.accessToken);
+                return { success: true };
+            } catch (err) {
+                const errorMsg = err instanceof Error ? err.message : "Gagal mengaktifkan kembali peternak";
+                setError(errorMsg);
+                return { success: false, error: errorMsg, rawError: err };
+            } finally {
+                setLoading(false);
+            }
+        },
+        [session?.accessToken]
+    );
+
+    return { mutate, loading, error };
+}
+
