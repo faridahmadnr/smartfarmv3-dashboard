@@ -143,3 +143,57 @@ export interface PaginatedResponse<T> extends ApiResponse<T[]> {
     per_page: number;
     pages: number;
 }
+
+// Peternak Management Types for Pemilik (Owner)
+export interface Peternak {
+    id: string;
+    email: string;
+    username: string;
+    full_name: string;
+    phone?: string | null;
+    role: "peternak";
+    is_active: boolean;
+    pemilik_id: string;
+    created_by_id?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PeternakCreatePayload {
+    email: string;
+    username: string;
+    full_name: string;
+    phone?: string;
+    password: string;
+}
+
+export interface PeternakUpdatePayload {
+    email?: string;
+    username?: string;
+    full_name?: string;
+    phone?: string;
+    is_active?: boolean;
+}
+
+export interface PeternakListParams {
+    page?: number;
+    per_page?: number;
+    is_active?: boolean;
+    search?: string;
+}
+
+export interface PaginationMeta {
+    page: number;
+    per_page: number;
+    total: number;
+    total_pages: number;
+}
+
+export interface PeternakListResponse {
+    success: boolean;
+    message: string;
+    data: Peternak[];
+    meta?: PaginationMeta;
+    errors?: string[] | null;
+}
+

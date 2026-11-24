@@ -1,8 +1,29 @@
-import { ApiResponse } from "@/types";
+import {
+    ApiResponse,
+    Peternak,
+    PeternakCreatePayload,
+    PeternakUpdatePayload,
+    PeternakListParams,
+    PeternakListResponse,
+} from "@/types";
 import { getSession } from "next-auth/react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const API_PREFIX = process.env.NEXT_PUBLIC_API_PREFIX || "/api/v1";
+
+export class ApiError extends Error {
+    status: number;
+    data: unknown;
+    errors?: string[];
+
+    constructor(message: string, status: number, data?: unknown, errors?: string[]) {
+        super(message);
+        this.name = "ApiError";
+        this.status = status;
+        this.data = data;
+        this.errors = errors;
+    }
+}
 
 interface FetchOptions extends RequestInit {
     token?: string;
@@ -37,7 +58,7 @@ async function fetchWithAuth<T>(
         headers,
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => null);
 
     if (res.status === 401) {
         if (typeof window !== "undefined") {
@@ -47,7 +68,28 @@ async function fetchWithAuth<T>(
     }
 
     if (!res.ok) {
-        throw new Error(data.message || "API request failed");
+        let message = "API request failed";
+        let errors: string[] | undefined;
+
+        if (typeof data?.detail === "string") {
+            message = data.detail;
+        } else if (Array.isArray(data?.detail)) {
+            // FastAPI RequestValidationError structure: [{loc, msg, type}]
+            const detailArray = data.detail as Array<{ loc?: unknown[]; msg?: string }>;
+            const errList: string[] = detailArray.map((d) => {
+                const loc = Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "";
+                return loc ? `${loc}: ${d.msg}` : (d.msg || JSON.stringify(d));
+            });
+            errors = errList;
+            message = errList.join(", ") || "Validation error";
+        } else if (data?.message) {
+            message = data.message;
+            if (Array.isArray(data?.errors) && data.errors.length > 0) {
+                errors = data.errors;
+                message = `${data.message}: ${data.errors.join(", ")}`;
+            }
+        }
+        throw new ApiError(message, res.status, data, errors);
     }
 
     return data;
@@ -599,6 +641,59 @@ export const dailyLogsApi = {
         });
         if (!res.ok) throw new Error("Gagal mengunduh CSV log harian");
         return await res.blob();
+    },
+};
+
+// Pemilik - Peternak Management API
+export const pemilikApi = {
+    listPeternak: async (params?: PeternakListParams, token?: string): Promise<PeternakListResponse> => {
+        const searchParams = new URLSearchParams();
+        if (params?.page) searchParams.set("page", params.page.toString());
+        if (params?.per_page) searchParams.set("per_page", params.per_page.toString());
+        if (params?.is_active !== undefined) searchParams.set("is_active", params.is_active.toString());
+        if (params?.search) searchParams.set("search", params.search.trim());
+
+        const query = searchParams.toString();
+        const res = await fetchWithAuth<Peternak[]>(
+            `${API_PREFIX}/pemilik/peternak${query ? `?${query}` : ""}`,
+            { token }
+        );
+        return res as unknown as PeternakListResponse;
+    },
+
+    createPeternak: async (data: PeternakCreatePayload, token?: string) => {
+        return fetchWithAuth<Peternak>(`${API_PREFIX}/pemilik/peternak`, {
+            method: "POST",
+            body: JSON.stringify(data),
+            token,
+        });
+    },
+
+    getPeternak: async (id: string, token?: string) => {
+        return fetchWithAuth<Peternak>(`${API_PREFIX}/pemilik/peternak/${id}`, { token });
+    },
+
+    updatePeternak: async (id: string, data: PeternakUpdatePayload, token?: string) => {
+        return fetchWithAuth<Peternak>(`${API_PREFIX}/pemilik/peternak/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(data),
+            token,
+        });
+    },
+
+    deactivatePeternak: async (id: string, token?: string) => {
+        return fetchWithAuth<{ id: string; is_active: boolean }>(`${API_PREFIX}/pemilik/peternak/${id}`, {
+            method: "DELETE",
+            token,
+        });
+    },
+
+    reactivatePeternak: async (id: string, token?: string) => {
+        return fetchWithAuth<Peternak>(`${API_PREFIX}/pemilik/peternak/${id}`, {
+            method: "PUT",
+            body: JSON.stringify({ is_active: true }),
+            token,
+        });
     },
 };
 
