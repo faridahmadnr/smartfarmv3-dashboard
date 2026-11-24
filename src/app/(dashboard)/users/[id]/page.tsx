@@ -159,7 +159,7 @@ export default function UserDetailPage() {
                                 {user.role === "peternak" && (user.pemilik?.full_name || pemilikUser?.full_name || user.pemilik_id) && (
                                     <div className="md:col-span-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
                                         <label className="block text-xs font-semibold text-amber-800 uppercase tracking-wide mb-1">
-                                            Pemilik yang Menaungi
+                                            Pemilik Kandang
                                         </label>
                                         <p className="text-sm font-medium text-amber-950">
                                             {user.pemilik?.full_name || pemilikUser?.full_name || `ID: ${user.pemilik_id}`}

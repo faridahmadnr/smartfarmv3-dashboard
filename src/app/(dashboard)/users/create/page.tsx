@@ -186,7 +186,7 @@ function CreateUserContent() {
                                 {formData.role === "peternak" && (
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            Pemilik yang Menaungi <span className="text-red-500">*</span>
+                                            Pemilik Kandang <span className="text-red-500">*</span>
                                         </label>
                                         <Select
                                             name="pemilik_id"
