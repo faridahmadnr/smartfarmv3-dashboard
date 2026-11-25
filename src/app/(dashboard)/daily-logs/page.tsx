@@ -19,6 +19,7 @@ import { useRole } from "@/hooks/useRole";
 interface DailyLogItem {
     id: string;
     date: string;
+    hari_ke?: number | null;
     pakan?: number | null;
     minum?: number | null;
     populasi?: number | null;
@@ -468,7 +469,7 @@ export default function DailyLogsPage() {
                             <table className="w-full min-w-[720px] text-sm">
                                 <thead>
                                     <tr className="bg-gray-50/80">
-                                        {["Tanggal", "Pakan (kg)", "Minum (L)", "Populasi", "Bobot (g)", "Catatan", ...(canManageLogs ? [""] : [])].map((h, i) => (
+                                        {["Tanggal", "Hari ke-", "Pakan (kg)", "Minum (L)", "Populasi", "Bobot (g)", "Catatan", ...(canManageLogs ? [""] : [])].map((h, i) => (
                                             <th key={i} className="py-2.5 px-4 text-xs font-semibold text-gray-400 uppercase tracking-wide text-left whitespace-nowrap">{h}</th>
                                         ))}
                                     </tr>
@@ -477,6 +478,9 @@ export default function DailyLogsPage() {
                                     {items.map(row => (
                                         <tr key={row.id} className="hover:bg-gray-50/60 transition-colors">
                                             <td className="py-3 px-4 text-xs font-medium text-gray-700 whitespace-nowrap">{formatDate(row.date)}</td>
+                                            <td className="py-3 px-4 text-sm text-gray-600 whitespace-nowrap">
+                                                {row.hari_ke !== null && row.hari_ke !== undefined ? `H-${row.hari_ke}` : <span className="text-gray-300">—</span>}
+                                            </td>
                                             <td className="py-3 px-4 text-gray-700 tabular-nums">{row.pakan ?? <span className="text-gray-300">—</span>}</td>
                                             <td className="py-3 px-4 text-gray-700 tabular-nums">{row.minum ?? <span className="text-gray-300">—</span>}</td>
                                             <td className="py-3 px-4 text-gray-700 tabular-nums">{row.populasi?.toLocaleString() ?? <span className="text-gray-300">—</span>}</td>

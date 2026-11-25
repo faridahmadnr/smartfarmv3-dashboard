@@ -1010,6 +1010,7 @@ export interface DailyLog {
     id: string;
     kandang_id: string;
     date: string;
+    hari_ke?: number | null;
     pakan?: number;
     minum?: number;
     populasi?: number;

@@ -4,6 +4,7 @@ import autoTable from "jspdf-autotable";
 export interface ReportDailyLog {
     id: string;
     date: string;
+    hari_ke?: number | null;
     pakan?: number | null;
     minum?: number | null;
     populasi?: number | null;
@@ -672,6 +673,7 @@ export function buildDailyLogReport(
 
     const rows = logs.map((item) => [
         tableDate(item.date),
+        item.hari_ke !== null && item.hari_ke !== undefined ? `H-${item.hari_ke}` : "-",
         item.pakan !== null && item.pakan !== undefined ? formatNumber(item.pakan) : "-",
         item.minum !== null && item.minum !== undefined ? formatNumber(item.minum) : "-",
         item.populasi !== null && item.populasi !== undefined ? formatInt(item.populasi) : "-",
@@ -683,7 +685,7 @@ export function buildDailyLogReport(
     autoTable(doc, {
         startY: tableStart + 10,
         margin: { left: MARGIN, right: MARGIN, bottom: 18, top: 26 },
-        head: [["Tanggal", "Pakan (kg)", "Minum (L)", "Populasi", "Bobot (g)", "Mati", "Catatan"]],
+        head: [["Tanggal", "Hari ke-", "Pakan (kg)", "Minum (L)", "Populasi", "Bobot (g)", "Mati", "Catatan"]],
         body: rows,
         theme: "plain",
         styles: {
@@ -705,16 +707,17 @@ export function buildDailyLogReport(
         },
         alternateRowStyles: { fillColor: [248, 250, 252] },
         columnStyles: {
-            0: { cellWidth: 33, fontStyle: "bold", textColor: [51, 65, 85] },
-            1: { cellWidth: 18, halign: "right" },
-            2: { cellWidth: 18, halign: "right" },
-            3: { cellWidth: 18, halign: "right" },
+            0: { cellWidth: 30, fontStyle: "bold", textColor: [51, 65, 85] },
+            1: { cellWidth: 13, halign: "center" },
+            2: { cellWidth: 17, halign: "right" },
+            3: { cellWidth: 17, halign: "right" },
             4: { cellWidth: 17, halign: "right" },
-            5: { cellWidth: 13, halign: "right", textColor: RED, fontStyle: "bold" },
-            6: { cellWidth: "auto", textColor: [100, 116, 139] },
+            5: { cellWidth: 16, halign: "right" },
+            6: { cellWidth: 13, halign: "right", textColor: RED, fontStyle: "bold" },
+            7: { cellWidth: "auto", textColor: [100, 116, 139] },
         },
         didParseCell: (data) => {
-            if (data.section === "body" && data.column.index === 6) {
+            if (data.section === "body" && data.column.index === 7) {
                 data.cell.text = [cleanText(String(data.cell.raw))];
             }
         },
