@@ -328,8 +328,9 @@ export const sensorDataApi = {
         bobot?: number;
         populasi?: number;
         death?: number;
-    }, token?: string) => {
-        return fetchWithAuth(`${API_PREFIX}/sensor-data`, {
+    }, kandangId?: string, token?: string) => {
+        const query = kandangId ? `?kandang_id=${encodeURIComponent(kandangId)}` : "";
+        return fetchWithAuth(`${API_PREFIX}/sensor-data${query}`, {
             method: "POST",
             body: JSON.stringify(sensorData),
             token,

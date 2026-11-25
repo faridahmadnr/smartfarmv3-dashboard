@@ -615,7 +615,7 @@ export function useCreateSensorData() {
     const [error, setError] = useState<string | null>(null);
 
     const mutate = useCallback(
-        async (data: Parameters<typeof sensorDataApi.create>[0]): Promise<{ success: boolean; data?: SensorData; error?: string }> => {
+        async (data: Parameters<typeof sensorDataApi.create>[0], kandangId?: string): Promise<{ success: boolean; data?: SensorData; error?: string }> => {
             if (!session?.accessToken) {
                 return { success: false, error: "No access token" };
             }
@@ -624,7 +624,7 @@ export function useCreateSensorData() {
             setError(null);
 
             try {
-                const response = await sensorDataApi.create(data, session.accessToken);
+                const response = await sensorDataApi.create(data, kandangId, session.accessToken);
                 return { success: true, data: response as unknown as SensorData };
             } catch (err) {
                 const errorMsg = err instanceof Error ? err.message : "Failed to create sensor data";

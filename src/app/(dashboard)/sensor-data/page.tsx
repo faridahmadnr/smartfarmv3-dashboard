@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { useSensorData, useCreateSensorData, type SensorData } from "@/hooks/useApi";
 import { useLiveSensorData, type LiveSensorReading } from "@/hooks/useLiveSensorData";
 import { useKandangStore } from "@/store/useKandangStore";
+import { useRole } from "@/hooks/useRole";
 
 // ─── Stat Card (same pattern as dashboard) ────────────────────────────────────
 
@@ -145,7 +146,8 @@ function get6hRange() {
 }
 
 export default function SensorDataPage() {
-    const { data: session, status } = useSession();
+    const { status } = useSession();
+    const { isAdmin, isOwner, isPeternak } = useRole();
 
     // ── Kandang terpilih dari switcher navbar ─────────────────────────────────
     const selectedKandang = useKandangStore((s) => s.selectedKandang);
@@ -269,7 +271,7 @@ export default function SensorDataPage() {
         return [...uniqueLive, ...apiData];
     }, [sensorData?.items, liveReadings, currentPage]);
 
-    const canInput = session?.user?.role === "admin";
+    const canInput = isAdmin || isOwner || isPeternak;
 
     // ── Sort + filter pipeline (client-side on current page) ─────────────────
     const processedData = useMemo(() => {
@@ -365,14 +367,20 @@ export default function SensorDataPage() {
             kelembaban: parseFloat(formData.kelembaban) || 0,
             amoniak: parseFloat(formData.amoniak) || 0,
         };
-        const result = await createSensorData(payload);
+        const result = await createSensorData(payload, kandangId);
         if (result.success) {
             setFormSuccess("Data sensor berhasil disimpan!");
             setShowForm(false);
             setFormData({ hari_ke: "", tanggal: new Date().toISOString().split("T")[0], jam: new Date().toTimeString().slice(0, 5), suhu: "", kelembaban: "", amoniak: "" });
             refetch();
         } else {
-            setFormError(result.error || "Gagal menyimpan data");
+            let msg = result.error || "Gagal menyimpan data";
+            if (msg.includes("403") || msg.toLowerCase().includes("akses ditolak") || msg.toLowerCase().includes("forbidden")) {
+                msg = "Akses ditolak (403): Anda tidak memiliki izin untuk menginput data sensor ke kandang ini.";
+            } else if (msg.includes("404") || msg.toLowerCase().includes("tidak ditemukan")) {
+                msg = "Kandang tidak ditemukan (404): Periksa kembali kandang yang dipilih.";
+            }
+            setFormError(msg);
         }
     };
 
