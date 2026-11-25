@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import {
     Thermometer, Droplets, Wind, Users, HeartCrack,
-    TrendingUp, Table2, Database,
+    TrendingUp, Table2, Database, Download,
     ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
     ArrowUpDown, ArrowUp, ArrowDown,
     X, RotateCcw, SlidersHorizontal, ChevronDown,
@@ -17,6 +17,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { sensorDataApi } from "@/lib/api";
 import { useSensorData, useCreateSensorData, type SensorData } from "@/hooks/useApi";
 import { useLiveSensorData, type LiveSensorReading } from "@/hooks/useLiveSensorData";
 import { useKandangStore } from "@/store/useKandangStore";
@@ -159,7 +160,7 @@ function get6hRange() {
 }
 
 export default function SensorDataPage() {
-    const { status } = useSession();
+    const { data: session, status } = useSession();
     const { isAdmin, isOwner, isPeternak } = useRole();
 
     // ── Kandang terpilih dari switcher navbar ─────────────────────────────────
@@ -178,6 +179,39 @@ export default function SensorDataPage() {
     const [appliedStart, setAppliedStart] = useState("");
     const [appliedEnd, setAppliedEnd] = useState("");
     const [showFilters, setShowFilters] = useState(false);
+    const [exportingCSV, setExportingCSV] = useState(false);
+
+    const handleExportCSV = async () => {
+        if (!kandangId) return;
+        setExportingCSV(true);
+        try {
+            const blob = await sensorDataApi.exportCsv(
+                {
+                    start_time: appliedStart || undefined,
+                    end_time: appliedEnd || undefined,
+                    kandang_id: kandangId,
+                },
+                (session as { accessToken?: string })?.accessToken
+            );
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            const kName = (selectedKandang?.code || selectedKandang?.name || "kandang")
+                .replace(/[^\w\s-]/g, "")
+                .replace(/\s+/g, "_");
+            const dateSuffix = appliedStart || appliedEnd ? `_${startInput || "awal"}_${endInput || "akhir"}` : "";
+            a.download = `sensor_data_${kName}${dateSuffix}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Gagal mengekspor CSV sensor:", err);
+            alert("Gagal mengunduh CSV sensor.");
+        } finally {
+            setExportingCSV(false);
+        }
+    };
 
     const applyDateFilter = () => {
         setAppliedStart(startInput ? `${startInput}T00:00:00` : "");
@@ -498,6 +532,15 @@ export default function SensorDataPage() {
                             {showForm ? "Tutup" : "+ Input Manual"}
                         </Button>
                     )}
+                    <Button
+                        variant="secondary"
+                        onClick={handleExportCSV}
+                        disabled={exportingCSV || !kandangId}
+                        className="flex items-center gap-1.5 text-xs sm:text-sm"
+                    >
+                        <Download className={`w-3.5 h-3.5 ${exportingCSV ? "animate-spin" : ""}`} />
+                        {exportingCSV ? "Mengekspor..." : "Ekspor CSV"}
+                    </Button>
                 </div>
             </div>
 
