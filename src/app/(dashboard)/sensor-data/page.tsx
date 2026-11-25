@@ -139,6 +139,19 @@ function SensorThSort({ col, label, sortKey, sortDir, onSort }: {
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
+function getLocalNow() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    const hours = String(now.getHours()).padStart(2, "0");
+    const minutes = String(now.getMinutes()).padStart(2, "0");
+    return {
+        tanggal: `${year}-${month}-${day}`,
+        jam: `${hours}:${minutes}`,
+    };
+}
+
 function get6hRange() {
     const now = new Date();
     const from = new Date(now.getTime() - 6 * 60 * 60 * 1000);
@@ -251,10 +264,16 @@ export default function SensorDataPage() {
     // ── Form / Edit state ─────────────────────────────────────────────────────
     const [activeTab, setActiveTab] = useState<"charts" | "table">("charts");
     const [showForm, setShowForm] = useState(false);
-    const [formData, setFormData] = useState({
-        hari_ke: "", tanggal: new Date().toISOString().split("T")[0],
-        jam: new Date().toTimeString().slice(0, 5),
-        suhu: "", kelembaban: "", amoniak: "",
+    const [formData, setFormData] = useState(() => {
+        const { tanggal, jam } = getLocalNow();
+        return {
+            hari_ke: "",
+            tanggal,
+            jam,
+            suhu: "",
+            kelembaban: "",
+            amoniak: "",
+        };
     });
     const [formError, setFormError] = useState("");
     const [formSuccess, setFormSuccess] = useState("");
@@ -360,8 +379,19 @@ export default function SensorDataPage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setFormError("");
+
+        // Parse waktu lokal input user ke ISO UTC string
+        let timestampIso = new Date().toISOString();
+        if (formData.tanggal && formData.jam) {
+            const timePart = formData.jam.length === 5 ? `${formData.jam}:00` : formData.jam;
+            const localDate = new Date(`${formData.tanggal}T${timePart}`);
+            if (!isNaN(localDate.getTime())) {
+                timestampIso = localDate.toISOString();
+            }
+        }
+
         const payload = {
-            timestamp: `${formData.tanggal}T${formData.jam}:00`,
+            timestamp: timestampIso,
             hari_ke: parseInt(formData.hari_ke) || 1,
             suhu: parseFloat(formData.suhu) || 0,
             kelembaban: parseFloat(formData.kelembaban) || 0,
@@ -371,7 +401,8 @@ export default function SensorDataPage() {
         if (result.success) {
             setFormSuccess("Data sensor berhasil disimpan!");
             setShowForm(false);
-            setFormData({ hari_ke: "", tanggal: new Date().toISOString().split("T")[0], jam: new Date().toTimeString().slice(0, 5), suhu: "", kelembaban: "", amoniak: "" });
+            const { tanggal, jam } = getLocalNow();
+            setFormData({ hari_ke: "", tanggal, jam, suhu: "", kelembaban: "", amoniak: "" });
             refetch();
         } else {
             let msg = result.error || "Gagal menyimpan data";
@@ -386,7 +417,19 @@ export default function SensorDataPage() {
 
 
     const formatTimestamp = (ts: string) => {
-        try { return new Date(ts).toLocaleString("id-ID"); } catch { return ts; }
+        try {
+            return new Date(ts).toLocaleString("id-ID", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false,
+            });
+        } catch {
+            return ts;
+        }
     };
 
     // ── Loading / Empty guards ─────────────────────────────────────────────────
