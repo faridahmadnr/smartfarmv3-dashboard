@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect } from "react";
-import { Birdhouse, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Birdhouse, Plus, ShieldAlert } from "lucide-react";
 import { useKandangStore } from "@/store/useKandangStore";
 import { KandangCard } from "@/components/KandangCard";
 import { KandangFormModal } from "@/components/modals/KandangFormModal";
 import { DeleteKandangModal } from "@/components/modals/DeleteKandangModal";
 import { Toast, useToast } from "@/components/ui/toast";
-import { RequireAdmin } from "@/components/auth/require-admin";
 import { useRole } from "@/hooks/useRole";
 
 function ManajemenKandangContent() {
-    const { isAdmin } = useRole();
+    const { isAdmin, isOwner } = useRole();
+    const canEdit = isAdmin || isOwner;
     const {
         kandangList,
         isLoading,
@@ -36,7 +38,7 @@ function ManajemenKandangContent() {
                         Kelola data kandang, kapasitas, dan status operasional
                     </p>
                 </div>
-                {isAdmin && (
+                {canEdit && (
                     <button
                         onClick={() => openFormModal(null)}
                         className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-colors"
@@ -77,7 +79,7 @@ function ManajemenKandangContent() {
                     <p className="text-sm text-gray-400 mb-4">
                         Mulai dengan menambahkan kandang baru
                     </p>
-                    {isAdmin && (
+                    {canEdit && (
                         <button
                             onClick={() => openFormModal(null)}
                             className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-colors"
@@ -96,7 +98,8 @@ function ManajemenKandangContent() {
                         <KandangCard
                             key={kandang.id}
                             kandang={kandang}
-                            canManage={isAdmin}
+                            canEdit={canEdit}
+                            canDelete={isAdmin}
                             onEdit={(k) => openFormModal(k)}
                             onDelete={(k) => openDeleteModal(k)}
                         />
@@ -105,22 +108,62 @@ function ManajemenKandangContent() {
             )}
 
             {/* ── Modals ──────────────────────────────────────────────────── */}
-            {isAdmin && (
-                <>
-                    <KandangFormModal onNotify={showToast} />
-                    <DeleteKandangModal onNotify={showToast} />
-                </>
-            )}
+            {canEdit && <KandangFormModal onNotify={showToast} />}
+            {isAdmin && <DeleteKandangModal onNotify={showToast} />}
 
             {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
         </div>
     );
 }
 
+function RequireAdminOrOwner({ children }: { children: React.ReactNode }) {
+    const router = useRouter();
+    const { status, isAdmin, isOwner } = useRole();
+    const isAllowed = isAdmin || isOwner;
+
+    useEffect(() => {
+        if (status === "authenticated" && !isAllowed) {
+            router.replace("/?denied=admin_or_owner");
+        }
+    }, [status, isAllowed, router]);
+
+    if (status === "loading") {
+        return (
+            <div className="flex justify-center py-16">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600" />
+            </div>
+        );
+    }
+
+    if (!isAllowed) {
+        return (
+            <div className="flex justify-center py-16">
+                <div className="max-w-md w-full bg-white border border-gray-100 rounded-2xl shadow-sm p-8 text-center">
+                    <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center">
+                        <ShieldAlert className="w-7 h-7 text-red-500" />
+                    </div>
+                    <h2 className="text-lg font-bold text-gray-900">Akses Ditolak</h2>
+                    <p className="text-sm text-gray-500 mt-1.5">
+                        Halaman ini khusus untuk Admin dan Pemilik (Owner). Anda akan diarahkan kembali ke dashboard.
+                    </p>
+                    <Link
+                        href="/"
+                        className="inline-block mt-5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-colors"
+                    >
+                        Ke Dashboard
+                    </Link>
+                </div>
+            </div>
+        );
+    }
+
+    return <>{children}</>;
+}
+
 export default function ManajemenKandangPage() {
     return (
-        <RequireAdmin>
+        <RequireAdminOrOwner>
             <ManajemenKandangContent />
-        </RequireAdmin>
+        </RequireAdminOrOwner>
     );
 }

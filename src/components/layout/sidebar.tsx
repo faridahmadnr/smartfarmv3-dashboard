@@ -45,7 +45,7 @@ const navigation = [
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 21h18M4 21V9l8-5 8 5v12M9 21v-6h6v6M10 9h.01M14 9h.01" />
             </svg>
         ),
-        roles: ["admin"],
+        roles: ["admin", "owner"],
     },
     {
         name: "Prediksi Machine Learning",

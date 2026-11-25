@@ -72,8 +72,8 @@ function extractPage<T>(response: unknown): { items: T[]; total: number } {
 
 export default function DailyLogsPage() {
     const { data: session, status } = useSession();
-    const { role } = useRole();
-    const canManageLogs = role === "admin" || role === "owner";
+    const { isAdmin, isOwner, isPeternak } = useRole();
+    const canManageLogs = isAdmin || isOwner || isPeternak;
 
     // ── Kandang terpilih dari switcher navbar ─────────────────────────────────
     const selectedKandang = useKandangStore((s) => s.selectedKandang);

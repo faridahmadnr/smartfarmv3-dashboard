@@ -9,9 +9,18 @@ interface KandangCardProps {
     onEdit: (kandang: Kandang) => void;
     onDelete: (kandang: Kandang) => void;
     canManage?: boolean;
+    canEdit?: boolean;
+    canDelete?: boolean;
 }
 
-export function KandangCard({ kandang, onEdit, onDelete, canManage = false }: KandangCardProps) {
+export function KandangCard({
+    kandang,
+    onEdit,
+    onDelete,
+    canManage,
+    canEdit = canManage ?? false,
+    canDelete = canManage ?? false,
+}: KandangCardProps) {
     const tipe = kandang.tipe_kandang || kandang.type || "Closed House";
     const isClosed = tipe === "Closed House";
 
@@ -75,22 +84,26 @@ export function KandangCard({ kandang, onEdit, onDelete, canManage = false }: Ka
                 </div>
             </div>
 
-            {canManage && (
+            {(canEdit || canDelete) && (
                 <div className="flex justify-end gap-3 mt-2 border-t border-slate-100 pt-4">
-                    <button
-                        onClick={() => onEdit(kandang)}
-                        className="border border-slate-200 bg-white text-slate-600 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-slate-50 transition-colors"
-                    >
-                        <Pencil className="w-4 h-4" />
-                        Edit
-                    </button>
-                    <button
-                        onClick={() => onDelete(kandang)}
-                        className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-red-700 transition-colors"
-                    >
-                        <Trash2 className="w-4 h-4" />
-                        Hapus
-                    </button>
+                    {canEdit && (
+                        <button
+                            onClick={() => onEdit(kandang)}
+                            className="border border-slate-200 bg-white text-slate-600 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-slate-50 transition-colors"
+                        >
+                            <Pencil className="w-4 h-4" />
+                            Edit
+                        </button>
+                    )}
+                    {canDelete && (
+                        <button
+                            onClick={() => onDelete(kandang)}
+                            className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 hover:bg-red-700 transition-colors"
+                        >
+                            <Trash2 className="w-4 h-4" />
+                            Hapus
+                        </button>
+                    )}
                 </div>
             )}
         </div>

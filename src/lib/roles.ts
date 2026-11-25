@@ -42,7 +42,7 @@ export function isPeternakRole(role: string | null | undefined): boolean {
     return normalizeRole(role) === "peternak";
 }
 
-export const ADMIN_ONLY_PATHS = ["/users", "/manajemen-kandang"] as const;
+export const ADMIN_ONLY_PATHS = ["/users"] as const;
 
 export const PROTECTED_PATHS = [
     "/",
