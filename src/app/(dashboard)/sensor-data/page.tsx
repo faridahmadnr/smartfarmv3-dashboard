@@ -424,9 +424,15 @@ export default function SensorDataPage() {
             }
         }
 
+        const hariKeVal = parseInt(formData.hari_ke, 10);
+        if (isNaN(hariKeVal) || hariKeVal < 1) {
+            setFormError("Hari ke- harus berupa angka bulat minimal 1.");
+            return;
+        }
+
         const payload = {
             timestamp: timestampIso,
-            hari_ke: parseInt(formData.hari_ke) || 1,
+            hari_ke: hariKeVal,
             suhu: parseFloat(formData.suhu) || 0,
             kelembaban: parseFloat(formData.kelembaban) || 0,
             amoniak: parseFloat(formData.amoniak) || 0,
@@ -636,7 +642,21 @@ export default function SensorDataPage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Hari Ke-</label>
-                                    <Input type="number" name="hari_ke" value={formData.hari_ke} onChange={e => setFormData({ ...formData, hari_ke: e.target.value })} placeholder="1" />
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        name="hari_ke"
+                                        value={formData.hari_ke}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            if (val === "" || parseInt(val, 10) >= 1) {
+                                                setFormData({ ...formData, hari_ke: val });
+                                            }
+                                        }}
+                                        placeholder="1"
+                                        required
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Tanggal</label>
@@ -798,8 +818,14 @@ export default function SensorDataPage() {
                                     <input
                                         type="number"
                                         min={1}
+                                        step={1}
                                         value={hariKeFilter}
-                                        onChange={e => setHariKeFilter(e.target.value)}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            if (val === "" || parseInt(val, 10) >= 1) {
+                                                setHariKeFilter(val);
+                                            }
+                                        }}
                                         placeholder="contoh: 5"
                                         className="w-24 text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/30 text-gray-600"
                                     />
