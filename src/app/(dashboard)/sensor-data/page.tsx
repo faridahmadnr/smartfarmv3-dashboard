@@ -364,6 +364,12 @@ export default function SensorDataPage() {
         totalDeath: rawData.reduce((a, b) => a + (b.death || 0), 0),
     } : null;
 
+    const effectivePopulasi = stats?.latestPopulasi != null
+        ? stats.latestPopulasi
+        : todayLog?.populasi != null
+            ? Math.max(0, todayLog.populasi - (todayDeathTotal || 0))
+            : null;
+
     // ── Chart data (uses large-page fetch + live readings) ───────────────────
     const chartData = useMemo<ChartPoint[]>(() => {
         const apiItems: SensorData[] = chartApiData?.items ?? [];
@@ -566,7 +572,7 @@ export default function SensorDataPage() {
                     <StatCard label="Avg Amoniak" value={stats.avgAmmo} unit="ppm"
                         icon={<Wind className="w-4 h-4" />}
                         iconBg="bg-orange-50" iconColor="text-orange-500" topBar="bg-orange-400" />
-                    <StatCard label="Populasi" value={(stats.latestPopulasi ?? todayLog?.populasi)?.toLocaleString() ?? "-"} unit="ekor"
+                    <StatCard label="Populasi" value={effectivePopulasi != null ? effectivePopulasi.toLocaleString() : "-"} unit="ekor"
                         icon={<Users className="w-4 h-4" />}
                         iconBg="bg-emerald-50" iconColor="text-emerald-500" topBar="bg-emerald-400" />
                     <StatCard label="Kematian Hari Ini" value={String(todayDeathTotal)} unit="ekor"

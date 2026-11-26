@@ -18,9 +18,10 @@ interface Props {
     onSuccess?: () => void;
     editItem?: DeathReportItem | null;
     kandangId?: string;
+    currentPopulasi?: number | null;
 }
 
-export function DeathReportModal({ open, onClose, onSuccess, editItem, kandangId }: Props) {
+export function DeathReportModal({ open, onClose, onSuccess, editItem, kandangId, currentPopulasi }: Props) {
     const { data: session } = useSession();
     const isEdit = !!editItem;
 
@@ -51,6 +52,18 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem, kandangId
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!session?.accessToken) return;
+
+        if (!isEdit && currentPopulasi !== undefined && currentPopulasi !== null) {
+            if (currentPopulasi <= 0) {
+                setError("Tidak dapat melaporkan kematian karena sisa populasi ayam saat ini 0 ekor.");
+                return;
+            }
+            if (count > currentPopulasi) {
+                setError(`Jumlah kematian (${count}) melebihi sisa populasi ayam (${currentPopulasi} ekor).`);
+                return;
+            }
+        }
+
         setLoading(true);
         setError(null);
         try {
@@ -70,8 +83,9 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem, kandangId
                 onSuccess?.();
                 onClose();
             }, 1000);
-        } catch {
-            setError("Gagal menyimpan laporan");
+        } catch (err: unknown) {
+            const msg = (err as Error)?.message || "Gagal menyimpan laporan";
+            setError(msg);
         } finally {
             setLoading(false);
         }

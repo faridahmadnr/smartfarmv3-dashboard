@@ -205,6 +205,12 @@ export default function DashboardPage() {
 
     const hariKe = recentSensors[0]?.hari_ke ?? null;
 
+    const effectivePopulasi = latestSensor?.populasi != null
+        ? latestSensor.populasi
+        : todayLog?.populasi != null
+            ? Math.max(0, todayLog.populasi - (todayDeathTotal || 0))
+            : null;
+
     const riskLevel = latestForecast ? getRiskLevel(latestForecast.predicted_death ?? 0) : null;
 
     return (
@@ -271,7 +277,7 @@ export default function DashboardPage() {
                 <StatCard label="Amoniak" value={latestSensor?.amoniak != null ? Number(latestSensor.amoniak).toFixed(3) : "-"} unit="ppm"
                     icon={<Wind className="w-4 h-4" />} iconBg="bg-orange-50" iconColor="text-orange-500" topBar="bg-orange-400"
                     loading={kandangLoading} alert={latestSensor ? latestSensor.amoniak > 10 : false} />
-                <StatCard label="Populasi" value={(latestSensor?.populasi ?? todayLog?.populasi)?.toLocaleString() ?? "-"} unit="ekor"
+                <StatCard label="Populasi" value={effectivePopulasi != null ? effectivePopulasi.toLocaleString() : "-"} unit="ekor"
                     icon={<Users className="w-4 h-4" />} iconBg="bg-emerald-50" iconColor="text-emerald-500" topBar="bg-emerald-400"
                     loading={kandangLoading} />
                 <StatCard label="Kematian Hari Ini" value={String(todayDeathTotal)} unit="ekor"
@@ -515,6 +521,7 @@ export default function DashboardPage() {
                     refetchSensor();
                 }}
                 kandangId={kandangId}
+                currentPopulasi={effectivePopulasi}
             />
         </div>
     );
