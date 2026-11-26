@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { sensorDataApi } from "@/lib/api";
-import { useSensorData, useCreateSensorData, type SensorData } from "@/hooks/useApi";
+import { useSensorData, useCreateSensorData, useTodayDeathTotal, useTodayDailyLog, type SensorData } from "@/hooks/useApi";
 import { useLiveSensorData, type LiveSensorReading } from "@/hooks/useLiveSensorData";
 import { useKandangStore } from "@/store/useKandangStore";
 import { useRole } from "@/hooks/useRole";
@@ -275,6 +275,9 @@ export default function SensorDataPage() {
         end_date: chartAppliedEnd || undefined,
         kandang_id: kandangId,
     });
+
+    const { total: todayDeathTotal } = useTodayDeathTotal(kandangId);
+    const { data: todayLog } = useTodayDailyLog(kandangId);
 
     const { mutate: createSensorData, loading: creating } = useCreateSensorData();
 
@@ -563,10 +566,10 @@ export default function SensorDataPage() {
                     <StatCard label="Avg Amoniak" value={stats.avgAmmo} unit="ppm"
                         icon={<Wind className="w-4 h-4" />}
                         iconBg="bg-orange-50" iconColor="text-orange-500" topBar="bg-orange-400" />
-                    <StatCard label="Populasi" value={stats.latestPopulasi?.toLocaleString() ?? "-"} unit="ekor"
+                    <StatCard label="Populasi" value={(stats.latestPopulasi ?? todayLog?.populasi)?.toLocaleString() ?? "-"} unit="ekor"
                         icon={<Users className="w-4 h-4" />}
                         iconBg="bg-emerald-50" iconColor="text-emerald-500" topBar="bg-emerald-400" />
-                    <StatCard label="Total Kematian" value={String(stats.totalDeath)} unit="ekor"
+                    <StatCard label="Kematian Hari Ini" value={String(todayDeathTotal)} unit="ekor"
                         icon={<HeartCrack className="w-4 h-4" />}
                         iconBg="bg-red-50" iconColor="text-red-500" topBar="bg-red-400" />
                     <StatCard label="Total Data" value={String(total)}

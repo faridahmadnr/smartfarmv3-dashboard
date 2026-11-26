@@ -106,7 +106,7 @@ export default function DashboardPage() {
     const now = useTick();
 
     const { data: todayLog } = useTodayDailyLog(kandangId);
-    const { total: todayDeathTotal } = useTodayDeathTotal(kandangId);
+    const { total: todayDeathTotal, refetch: refetchDeathTotal } = useTodayDeathTotal(kandangId);
     const [showDailyModal, setShowDailyModal] = useState(false);
     const [showDeathModal, setShowDeathModal] = useState(false);
 
@@ -502,7 +502,15 @@ export default function DashboardPage() {
 
             {/* Modals */}
             <DailyLogModal open={showDailyModal} onClose={() => setShowDailyModal(false)} kandangId={kandangId} />
-            <DeathReportModal open={showDeathModal} onClose={() => setShowDeathModal(false)} kandangId={kandangId} />
+            <DeathReportModal
+                open={showDeathModal}
+                onClose={() => setShowDeathModal(false)}
+                onSuccess={() => {
+                    refetchDeathTotal();
+                    refetchSensor();
+                }}
+                kandangId={kandangId}
+            />
         </div>
     );
 }
