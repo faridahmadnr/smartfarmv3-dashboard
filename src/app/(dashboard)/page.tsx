@@ -105,7 +105,7 @@ export default function DashboardPage() {
     const { newNotificationCount } = useRealtimeNotifications();
     const now = useTick();
 
-    const { data: todayLog } = useTodayDailyLog(kandangId);
+    const { data: todayLog, refetch: refetchTodayLog } = useTodayDailyLog(kandangId);
     const { total: todayDeathTotal, refetch: refetchDeathTotal } = useTodayDeathTotal(kandangId);
     const [showDailyModal, setShowDailyModal] = useState(false);
     const [showDeathModal, setShowDeathModal] = useState(false);
@@ -271,7 +271,7 @@ export default function DashboardPage() {
                 <StatCard label="Amoniak" value={latestSensor?.amoniak != null ? Number(latestSensor.amoniak).toFixed(3) : "-"} unit="ppm"
                     icon={<Wind className="w-4 h-4" />} iconBg="bg-orange-50" iconColor="text-orange-500" topBar="bg-orange-400"
                     loading={kandangLoading} alert={latestSensor ? latestSensor.amoniak > 10 : false} />
-                <StatCard label="Populasi" value={latestSensor?.populasi?.toLocaleString() ?? "-"} unit="ekor"
+                <StatCard label="Populasi" value={(latestSensor?.populasi ?? todayLog?.populasi)?.toLocaleString() ?? "-"} unit="ekor"
                     icon={<Users className="w-4 h-4" />} iconBg="bg-emerald-50" iconColor="text-emerald-500" topBar="bg-emerald-400"
                     loading={kandangLoading} />
                 <StatCard label="Kematian Hari Ini" value={String(todayDeathTotal)} unit="ekor"
@@ -501,7 +501,12 @@ export default function DashboardPage() {
             </div>
 
             {/* Modals */}
-            <DailyLogModal open={showDailyModal} onClose={() => setShowDailyModal(false)} kandangId={kandangId} />
+            <DailyLogModal
+                open={showDailyModal}
+                onClose={() => setShowDailyModal(false)}
+                onSuccess={() => refetchTodayLog()}
+                kandangId={kandangId}
+            />
             <DeathReportModal
                 open={showDeathModal}
                 onClose={() => setShowDeathModal(false)}
