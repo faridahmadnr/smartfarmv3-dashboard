@@ -429,6 +429,11 @@ export default function SensorDataPage() {
             const timePart = formData.jam.length === 5 ? `${formData.jam}:00` : formData.jam;
             const localDate = new Date(`${formData.tanggal}T${timePart}`);
             if (!isNaN(localDate.getTime())) {
+                const nowTime = Date.now() + 2 * 60 * 1000;
+                if (localDate.getTime() > nowTime) {
+                    setFormError("Waktu pencatatan data sensor tidak boleh melebihi waktu saat ini.");
+                    return;
+                }
                 timestampIso = localDate.toISOString();
             }
         }
@@ -543,7 +548,18 @@ export default function SensorDataPage() {
                         </button>
                     </div>
                     {canInput && (
-                        <Button onClick={() => setShowForm(!showForm)} className="text-xs sm:text-sm">
+                        <Button
+                            onClick={() => {
+                                if (!showForm) {
+                                    const { tanggal, jam } = getLocalNow();
+                                    setFormData(prev => ({ ...prev, tanggal, jam }));
+                                    setFormError("");
+                                    setFormSuccess("");
+                                }
+                                setShowForm(!showForm);
+                            }}
+                            className="text-xs sm:text-sm"
+                        >
                             {showForm ? "Tutup" : "+ Input Manual"}
                         </Button>
                     )}
@@ -669,11 +685,23 @@ export default function SensorDataPage() {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Tanggal</label>
-                                    <Input type="date" name="tanggal" value={formData.tanggal} onChange={e => setFormData({ ...formData, tanggal: e.target.value })} />
+                                    <Input
+                                        type="date"
+                                        name="tanggal"
+                                        max={getLocalNow().tanggal}
+                                        value={formData.tanggal}
+                                        onChange={e => setFormData({ ...formData, tanggal: e.target.value })}
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Jam</label>
-                                    <Input type="time" name="jam" value={formData.jam} onChange={e => setFormData({ ...formData, jam: e.target.value })} />
+                                    <Input
+                                        type="time"
+                                        name="jam"
+                                        max={formData.tanggal === getLocalNow().tanggal ? getLocalNow().jam : undefined}
+                                        value={formData.jam}
+                                        onChange={e => setFormData({ ...formData, jam: e.target.value })}
+                                    />
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
