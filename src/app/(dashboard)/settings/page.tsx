@@ -10,7 +10,12 @@ import { Toast, useToast } from "@/components/ui/toast";
 import { authApi, kandangApi } from "@/lib/api";
 import { useMyActivityLogs, useMyKandang, ActivityLog } from "@/hooks/useApi";
 import { useTheme, Theme } from "@/components/providers/theme-provider";
+import { useRole } from "@/hooks/useRole";
 import { cn } from "@/lib/utils";
+
+function getErrorMessage(error: unknown, fallback: string): string {
+    return error instanceof Error && error.message ? error.message : fallback;
+}
 
 export default function SettingsPage() {
     const { data: session, status } = useSession();
@@ -85,9 +90,17 @@ export default function SettingsPage() {
     const [phoneInput, setPhoneInput] = useState("");
     const [savingPhone, setSavingPhone] = useState(false);
 
-    const isPeternak = session?.user?.role === "peternak";
+    const { isOwner, isAdmin } = useRole();
     const { data: kandang, refetch: refetchKandang } = useMyKandang();
-    const [kandangForm, setKandangForm] = useState({ nama: "", lokasi: "", kapasitas: "", deskripsi: "" });
+    const [kandangForm, setKandangForm] = useState({
+        nama: "",
+        lokasi: "",
+        kapasitas: "",
+        deskripsi: "",
+        tipe_kandang: "Closed House",
+        panjang: "",
+        lebar: "",
+    });
     const [savingKandang, setSavingKandang] = useState(false);
     const [kandangError, setKandangError] = useState("");
 
@@ -98,6 +111,9 @@ export default function SettingsPage() {
                 lokasi: kandang.lokasi ?? "",
                 kapasitas: kandang.kapasitas != null ? String(kandang.kapasitas) : "",
                 deskripsi: kandang.deskripsi ?? "",
+                tipe_kandang: kandang.tipe_kandang || "Closed House",
+                panjang: kandang.panjang != null ? String(kandang.panjang) : "",
+                lebar: kandang.lebar != null ? String(kandang.lebar) : "",
             });
         }
     }, [kandang]);
@@ -108,16 +124,22 @@ export default function SettingsPage() {
         setSavingKandang(true);
         setKandangError("");
         try {
+            const p = parseFloat(kandangForm.panjang) || 0;
+            const l = parseFloat(kandangForm.lebar) || 0;
             await kandangApi.update(kandang.id, {
                 nama: kandangForm.nama || undefined,
                 lokasi: kandangForm.lokasi || undefined,
                 kapasitas: kandangForm.kapasitas ? parseInt(kandangForm.kapasitas) : undefined,
                 deskripsi: kandangForm.deskripsi || undefined,
+                tipe_kandang: kandangForm.tipe_kandang || "Closed House",
+                panjang: p > 0 ? p : undefined,
+                lebar: l > 0 ? l : undefined,
+                luas: p > 0 && l > 0 ? Math.round(p * l * 100) / 100 : undefined,
             }, session?.accessToken as string);
             showToast("Informasi kandang berhasil disimpan");
             refetchKandang();
-        } catch (err: any) {
-            setKandangError(err.message || "Gagal menyimpan informasi kandang");
+        } catch (err) {
+            setKandangError(getErrorMessage(err, "Gagal menyimpan informasi kandang"));
         } finally {
             setSavingKandang(false);
         }
@@ -127,9 +149,9 @@ export default function SettingsPage() {
 
     useEffect(() => {
         if (session?.accessToken) {
-            authApi.me(session.accessToken as string).then((res: any) => {
-                const phone = res?.data?.phone ?? res?.phone ?? "";
-                setPhoneInput(phone || "");
+            authApi.me(session.accessToken as string).then((res) => {
+                const payload = res as unknown as { data?: { phone?: string }; phone?: string };
+                setPhoneInput(payload?.data?.phone ?? payload?.phone ?? "");
             }).catch(() => {});
         }
     }, [session?.accessToken]);
@@ -140,8 +162,8 @@ export default function SettingsPage() {
         try {
             await authApi.updateProfile({ phone: phoneInput }, session?.accessToken as string);
             showToast("Nomor WhatsApp berhasil disimpan");
-        } catch (err: any) {
-            showToast(err.message || "Gagal menyimpan nomor", "error");
+        } catch (err) {
+            showToast(getErrorMessage(err, "Gagal menyimpan nomor"), "error");
         } finally {
             setSavingPhone(false);
         }
@@ -174,8 +196,8 @@ export default function SettingsPage() {
             );
             showToast("Password berhasil diubah");
             setPasswordData({ current_password: "", new_password: "", confirm_password: "" });
-        } catch (error: any) {
-            setPasswordError(error.message || "Gagal mengubah password");
+        } catch (error) {
+            setPasswordError(getErrorMessage(error, "Gagal mengubah password"));
         } finally {
             setChangingPassword(false);
         }
@@ -184,8 +206,9 @@ export default function SettingsPage() {
     const getRoleBadge = (role: string) => {
         switch (role) {
             case "admin":   return <Badge variant="info">Admin</Badge>;
-            case "pemilik": return <Badge variant="success">Pemilik</Badge>;
-            case "peternak": return <Badge variant="default">Peternak</Badge>;
+            case "owner":
+            case "pemilik": return <Badge variant="success">Owner</Badge>;
+            case "peternak": return <Badge variant="warning">Peternak</Badge>;
             default:        return <Badge>{role}</Badge>;
         }
     };
@@ -225,7 +248,7 @@ export default function SettingsPage() {
 
             {/* Header */}
             <div>
-                <h1 className="text-2xl font-bold text-gray-900">Pengaturan</h1>
+                <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Pengaturan</h1>
                 <p className="text-gray-500 mt-1">Kelola profil dan keamanan akun Anda</p>
             </div>
 
@@ -243,11 +266,11 @@ export default function SettingsPage() {
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <div className="flex items-start gap-6">
-                                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg">
+                            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-6">
+                                <div className="w-20 h-20 flex-shrink-0 rounded-full bg-gradient-to-br from-green-400 to-green-600 flex items-center justify-center text-white text-2xl font-bold shadow-lg">
                                     {user?.name?.charAt(0).toUpperCase() || "U"}
                                 </div>
-                                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="w-full flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 text-center sm:text-left">
                                     <div>
                                         <p className="text-sm font-medium text-gray-500 mb-1">Nama Lengkap</p>
                                         <p className="text-gray-900 font-medium">{user?.name || "Nama User"}</p>
@@ -303,8 +326,8 @@ export default function SettingsPage() {
                         </CardContent>
                     </Card>
 
-                    {/* Kandang Info — Peternak only */}
-                    {isPeternak && <Card>
+                    {/* Kandang Info — Owner only */}
+                    {isOwner && <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                                 <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -337,6 +360,55 @@ export default function SettingsPage() {
                                     />
                                 </div>
                                 <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Tipe Kandang</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {(["Closed House", "Open House"] as const).map((t) => (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                onClick={() => setKandangForm({ ...kandangForm, tipe_kandang: t })}
+                                                className={`py-2 text-sm font-semibold rounded-xl border transition-colors ${
+                                                    kandangForm.tipe_kandang === t
+                                                        ? "bg-emerald-50 border-emerald-300 text-emerald-700 shadow-sm"
+                                                        : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+                                                }`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Dimensi Kandang (P × L)</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div className="relative">
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                value={kandangForm.panjang}
+                                                onChange={e => setKandangForm({ ...kandangForm, panjang: e.target.value })}
+                                                placeholder="Panjang (m)"
+                                            />
+                                        </div>
+                                        <div className="relative">
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                step="any"
+                                                value={kandangForm.lebar}
+                                                onChange={e => setKandangForm({ ...kandangForm, lebar: e.target.value })}
+                                                placeholder="Lebar (m)"
+                                            />
+                                        </div>
+                                    </div>
+                                    {(parseFloat(kandangForm.panjang) > 0 && parseFloat(kandangForm.lebar) > 0) && (
+                                        <p className="text-xs text-emerald-700 font-medium mt-1">
+                                            Luas: {(parseFloat(kandangForm.panjang) * parseFloat(kandangForm.lebar)).toFixed(1)} m²
+                                        </p>
+                                    )}
+                                </div>
+                                <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Kapasitas (ekor)</label>
                                     <Input
                                         type="number"
@@ -361,7 +433,7 @@ export default function SettingsPage() {
                     </Card>}
 
                     {/* Change Password — admin only */}
-                    {session?.user?.role === "admin" && <Card>
+                    {isAdmin && <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                                 <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">

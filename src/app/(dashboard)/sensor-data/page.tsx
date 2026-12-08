@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import {
     Thermometer, Droplets, Wind, Users, HeartCrack,
-    TrendingUp, Table2, Database,
+    TrendingUp, Table2, Database, Download,
     ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
     ArrowUpDown, ArrowUp, ArrowDown,
     X, RotateCcw, SlidersHorizontal, ChevronDown,
@@ -17,8 +17,11 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useSensorData, useMyKandang, useCreateSensorData } from "@/hooks/useApi";
-import { useLiveSensorData } from "@/hooks/useLiveSensorData";
+import { sensorDataApi } from "@/lib/api";
+import { useSensorData, useCreateSensorData, useTodayDeathTotal, useTodayDailyLog, type SensorData } from "@/hooks/useApi";
+import { useLiveSensorData, type LiveSensorReading } from "@/hooks/useLiveSensorData";
+import { useKandangStore } from "@/store/useKandangStore";
+import { useRole } from "@/hooks/useRole";
 
 // ─── Stat Card (same pattern as dashboard) ────────────────────────────────────
 
@@ -50,6 +53,26 @@ function StatCard({
 
 type SortKey = "timestamp" | "hari_ke" | "suhu" | "kelembaban" | "amoniak" | "populasi";
 type SortDir = "asc" | "desc";
+type SensorRow = SensorData | LiveSensorReading;
+
+interface ChartPoint {
+    time: string;
+    date: string;
+    fullTime: string;
+    suhu: number;
+    kelembaban: number;
+    amoniak: number;
+    populasi?: number | null;
+    death?: number | null;
+    pakan?: number | null;
+    minum?: number | null;
+}
+
+const SENSOR_FIELDS: { label: string; name: "suhu" | "kelembaban" | "amoniak"; step: string; placeholder: string }[] = [
+    { label: "Suhu (°C)", name: "suhu", step: "0.1", placeholder: "28.5" },
+    { label: "Kelembaban (%)", name: "kelembaban", step: "0.1", placeholder: "72" },
+    { label: "Amoniak (ppm)", name: "amoniak", step: "0.001", placeholder: "3.2" },
+];
 
 function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
     if (col !== sortKey) return <ArrowUpDown className="w-3 h-3 text-gray-300" />;
@@ -58,9 +81,77 @@ function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; s
         : <ArrowDown className="w-3 h-3 text-green-600" />;
 }
 
+function ChartTick({ x = 0, y = 0, index = 0, data }: {
+    x?: number; y?: number; index?: number; data: ChartPoint[];
+}) {
+    const entry = data[index];
+    if (!entry) return null;
+    const prevEntry = index > 0 ? data[index - 1] : null;
+    const showDate = !prevEntry || prevEntry.date !== entry.date;
+    return (
+        <g transform={`translate(${x},${y})`}>
+            <text x={0} y={0} dy={14} textAnchor="middle" fill="#9ca3af" fontSize={11}>
+                {entry.time}
+            </text>
+            {showDate && (
+                <text x={0} y={0} dy={28} textAnchor="middle" fill="#6b7280" fontSize={9} fontWeight={600}>
+                    {entry.date}
+                </text>
+            )}
+        </g>
+    );
+}
+
+function ChartTooltipContent({ active, payload }: {
+    active?: boolean;
+    payload?: { color?: string; name?: string; value?: number | string; payload?: ChartPoint }[];
+}) {
+    if (!active || !payload?.length) return null;
+    const entry = payload[0]?.payload;
+    return (
+        <div style={{ backgroundColor: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", padding: "12px 16px", boxShadow: "0 4px 12px rgba(0,0,0,0.08)" }}>
+            <p style={{ fontSize: 11, color: "#6b7280", marginBottom: 8, fontWeight: 600 }}>{entry?.fullTime}</p>
+            {payload.map((p, i) => (
+                <p key={i} style={{ fontSize: 12, color: p.color, margin: "2px 0" }}>
+                    {p.name}: <strong>{typeof p.value === "number" ? p.value.toFixed(2) : p.value}</strong>
+                </p>
+            ))}
+        </div>
+    );
+}
+
+function SensorThSort({ col, label, sortKey, sortDir, onSort }: {
+    col: SortKey; label: string; sortKey: SortKey; sortDir: SortDir; onSort: (key: SortKey) => void;
+}) {
+    return (
+        <th
+            className="py-2.5 px-4 text-xs font-semibold text-gray-400 uppercase tracking-wide cursor-pointer select-none"
+            onClick={() => onSort(col)}
+        >
+            <div className="flex items-center gap-1.5">
+                {label}
+                <SortIcon col={col} sortKey={sortKey} sortDir={sortDir} />
+            </div>
+        </th>
+    );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
+
+function getLocalNow() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    const hours = String(now.getHours()).padStart(2, "0");
+    const minutes = String(now.getMinutes()).padStart(2, "0");
+    return {
+        tanggal: `${year}-${month}-${day}`,
+        jam: `${hours}:${minutes}`,
+    };
+}
 
 function get6hRange() {
     const now = new Date();
@@ -70,7 +161,12 @@ function get6hRange() {
 
 export default function SensorDataPage() {
     const { data: session, status } = useSession();
-    const { data: kandang, loading: loadingKandang } = useMyKandang();
+    const { isAdmin, isOwner, isPeternak } = useRole();
+
+    // ── Kandang terpilih dari switcher navbar ─────────────────────────────────
+    const selectedKandang = useKandangStore((s) => s.selectedKandang);
+    const kandangLoading = useKandangStore((s) => s.isLoading);
+    const kandangId = selectedKandang?.id;
 
     // ── TABLE filter state (collapsible panel, independent of chart) ─────────
     const [currentPage, setCurrentPage] = useState(1);
@@ -83,6 +179,39 @@ export default function SensorDataPage() {
     const [appliedStart, setAppliedStart] = useState("");
     const [appliedEnd, setAppliedEnd] = useState("");
     const [showFilters, setShowFilters] = useState(false);
+    const [exportingCSV, setExportingCSV] = useState(false);
+
+    const handleExportCSV = async () => {
+        if (!kandangId) return;
+        setExportingCSV(true);
+        try {
+            const blob = await sensorDataApi.exportCsv(
+                {
+                    start_time: appliedStart || undefined,
+                    end_time: appliedEnd || undefined,
+                    kandang_id: kandangId,
+                },
+                (session as { accessToken?: string })?.accessToken
+            );
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            const kName = (selectedKandang?.code || selectedKandang?.name || "kandang")
+                .replace(/[^\w\s-]/g, "")
+                .replace(/\s+/g, "_");
+            const dateSuffix = appliedStart || appliedEnd ? `_${startInput || "awal"}_${endInput || "akhir"}` : "";
+            a.download = `sensor_data_${kName}${dateSuffix}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Gagal mengekspor CSV sensor:", err);
+            alert("Gagal mengunduh CSV sensor.");
+        } finally {
+            setExportingCSV(false);
+        }
+    };
 
     const applyDateFilter = () => {
         setAppliedStart(startInput ? `${startInput}T00:00:00` : "");
@@ -135,6 +264,7 @@ export default function SensorDataPage() {
         page_size: pageSize,
         start_date: appliedStart || undefined,
         end_date: appliedEnd || undefined,
+        kandang_id: kandangId,
     });
 
     // Chart data (large fetch, uses chart-specific filter)
@@ -143,12 +273,19 @@ export default function SensorDataPage() {
         page_size: 500,
         start_date: chartAppliedStart || undefined,
         end_date: chartAppliedEnd || undefined,
+        kandang_id: kandangId,
     });
+
+    const { total: todayDeathTotal } = useTodayDeathTotal(kandangId);
+    const { data: todayLog } = useTodayDailyLog(kandangId);
 
     const { mutate: createSensorData, loading: creating } = useCreateSensorData();
 
     const chartPresetRef = useRef(chartPreset);
-    chartPresetRef.current = chartPreset;
+
+    useEffect(() => {
+        chartPresetRef.current = chartPreset;
+    }, [chartPreset]);
 
     const handleNewData = useCallback(() => {
         refetch();
@@ -164,27 +301,33 @@ export default function SensorDataPage() {
     // ── Form / Edit state ─────────────────────────────────────────────────────
     const [activeTab, setActiveTab] = useState<"charts" | "table">("charts");
     const [showForm, setShowForm] = useState(false);
-    const [formData, setFormData] = useState({
-        hari_ke: "", tanggal: new Date().toISOString().split("T")[0],
-        jam: new Date().toTimeString().slice(0, 5),
-        suhu: "", kelembaban: "", amoniak: "",
+    const [formData, setFormData] = useState(() => {
+        const { tanggal, jam } = getLocalNow();
+        return {
+            hari_ke: "",
+            tanggal,
+            jam,
+            suhu: "",
+            kelembaban: "",
+            amoniak: "",
+        };
     });
     const [formError, setFormError] = useState("");
     const [formSuccess, setFormSuccess] = useState("");
 
     // ── Merge live WS data ────────────────────────────────────────────────────
-    const rawApiData = sensorData?.items || [];
     const total = sensorData?.total ?? 0;
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-    const rawData = useMemo(() => {
-        if (liveReadings.length === 0 || currentPage !== 1) return rawApiData;
-        const apiIds = new Set(rawApiData.map((r: any) => r.id));
+    const rawData = useMemo<SensorRow[]>(() => {
+        const apiData = sensorData?.items ?? [];
+        if (liveReadings.length === 0 || currentPage !== 1) return apiData;
+        const apiIds = new Set(apiData.map((r) => r.id));
         const uniqueLive = liveReadings.filter(lr => !apiIds.has(lr.id));
-        return [...uniqueLive, ...rawApiData];
-    }, [liveReadings, rawApiData, currentPage]);
+        return [...uniqueLive, ...apiData];
+    }, [sensorData?.items, liveReadings, currentPage]);
 
-    const canInput = session?.user?.role === "admin";
+    const canInput = isAdmin || isOwner || isPeternak;
 
     // ── Sort + filter pipeline (client-side on current page) ─────────────────
     const processedData = useMemo(() => {
@@ -192,14 +335,13 @@ export default function SensorDataPage() {
 
         // Hari ke filter
         if (hariKeFilter.trim()) {
-            data = data.filter((r: any) => String(r.hari_ke) === hariKeFilter.trim());
+            data = data.filter((r) => String(r.hari_ke) === hariKeFilter.trim());
         }
 
         // Sort
-        data.sort((a: any, b: any) => {
-            let av = a[sortKey], bv = b[sortKey];
-            if (sortKey === "timestamp") { av = new Date(av).getTime(); bv = new Date(bv).getTime(); }
-            av = av ?? 0; bv = bv ?? 0;
+        data.sort((a, b) => {
+            const av = sortKey === "timestamp" ? new Date(a.timestamp).getTime() : Number(a[sortKey] ?? 0);
+            const bv = sortKey === "timestamp" ? new Date(b.timestamp).getTime() : Number(b[sortKey] ?? 0);
             return sortDir === "asc" ? (av > bv ? 1 : -1) : (av < bv ? 1 : -1);
         });
 
@@ -213,22 +355,28 @@ export default function SensorDataPage() {
 
     // ── Stats ─────────────────────────────────────────────────────────────────
     const stats = rawData.length > 0 ? {
-        avgSuhu: (rawData.reduce((a: number, b: any) => a + (b.suhu || 0), 0) / rawData.length).toFixed(1),
-        minSuhu: Math.min(...rawData.map((r: any) => r.suhu || 0)).toFixed(1),
-        maxSuhu: Math.max(...rawData.map((r: any) => r.suhu || 0)).toFixed(1),
-        avgHum: (rawData.reduce((a: number, b: any) => a + (b.kelembaban || 0), 0) / rawData.length).toFixed(1),
-        avgAmmo: (rawData.reduce((a: number, b: any) => a + (b.amoniak || 0), 0) / rawData.length).toFixed(3),
+        avgSuhu: (rawData.reduce((a, b) => a + (b.suhu || 0), 0) / rawData.length).toFixed(1),
+        minSuhu: Math.min(...rawData.map((r) => r.suhu || 0)).toFixed(1),
+        maxSuhu: Math.max(...rawData.map((r) => r.suhu || 0)).toFixed(1),
+        avgHum: (rawData.reduce((a, b) => a + (b.kelembaban || 0), 0) / rawData.length).toFixed(1),
+        avgAmmo: (rawData.reduce((a, b) => a + (b.amoniak || 0), 0) / rawData.length).toFixed(3),
         latestPopulasi: rawData[0]?.populasi,
-        totalDeath: rawData.reduce((a: number, b: any) => a + (b.death || 0), 0),
+        totalDeath: rawData.reduce((a, b) => a + (b.death || 0), 0),
     } : null;
 
+    const effectivePopulasi = stats?.latestPopulasi != null
+        ? stats.latestPopulasi
+        : todayLog?.populasi != null
+            ? Math.max(0, todayLog.populasi - (todayDeathTotal || 0))
+            : null;
+
     // ── Chart data (uses large-page fetch + live readings) ───────────────────
-    const chartData = useMemo(() => {
-        const apiItems = chartApiData?.items || [];
-        const apiIds = new Set(apiItems.map((r: any) => r.id));
+    const chartData = useMemo<ChartPoint[]>(() => {
+        const apiItems: SensorData[] = chartApiData?.items ?? [];
+        const apiIds = new Set(apiItems.map((r) => r.id));
         const uniqueLive = liveReadings.filter(lr => !apiIds.has(lr.id));
-        const merged = [...uniqueLive, ...apiItems];
-        return [...merged].reverse().map((row: any) => {
+        const merged: SensorRow[] = [...uniqueLive, ...apiItems];
+        return [...merged].reverse().map((row) => {
             const d = new Date(row.timestamp);
             return {
                 time: d.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit" }),
@@ -239,16 +387,25 @@ export default function SensorDataPage() {
                 pakan: row.pakan ?? 0, minum: row.minum ?? 0,
             };
         });
-    }, [chartApiData, liveReadings]);
+    }, [chartApiData?.items, liveReadings]);
 
     // Auto-expand chart range when IoT is offline and no data in the current narrow window.
     // Only triggers once per mount — respects manual preset changes after that.
     const hasAutoExpanded = useRef(false);
+    // Reset pagination & status auto-expand setiap kali kandang berganti
+    useEffect(() => {
+        const id = setTimeout(() => {
+            setCurrentPage(1);
+            hasAutoExpanded.current = false;
+        }, 0);
+        return () => clearTimeout(id);
+    }, [kandangId]);
     useEffect(() => {
         if (chartLoading) return;
         if (chartData.length === 0 && (chartPreset === "6h" || chartPreset === "today") && !hasAutoExpanded.current) {
             hasAutoExpanded.current = true;
-            applyPreset("7d");
+            const id = setTimeout(() => applyPreset("7d"), 0);
+            return () => clearTimeout(id);
         }
     }, [chartLoading, chartData.length, chartPreset, applyPreset]);
 
@@ -261,90 +418,76 @@ export default function SensorDataPage() {
         return `${first.date} – ${last.date}`;
     }, [chartData]);
 
-    // Custom X-axis tick: show date label when date changes
-    const CustomXTick = (props: any) => {
-        const { x, y, payload, index } = props;
-        const entry = chartData[index];
-        if (!entry) return null;
-        const prevEntry = index > 0 ? chartData[index - 1] : null;
-        const showDate = !prevEntry || prevEntry.date !== entry.date;
-        return (
-            <g transform={`translate(${x},${y})`}>
-                <text x={0} y={0} dy={14} textAnchor="middle" fill="#9ca3af" fontSize={11}>
-                    {entry.time}
-                </text>
-                {showDate && (
-                    <text x={0} y={0} dy={28} textAnchor="middle" fill="#6b7280" fontSize={9} fontWeight={600}>
-                        {entry.date}
-                    </text>
-                )}
-            </g>
-        );
-    };
-
-    // Custom tooltip to show full date+time
-    const CustomTooltipContent = ({ active, payload, label }: any) => {
-        if (!active || !payload?.length) return null;
-        const entry = payload[0]?.payload;
-        return (
-            <div style={{ backgroundColor: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px", padding: "12px 16px", boxShadow: "0 4px 12px rgba(0,0,0,0.08)" }}>
-                <p style={{ fontSize: 11, color: "#6b7280", marginBottom: 8, fontWeight: 600 }}>{entry?.fullTime}</p>
-                {payload.map((p: any, i: number) => (
-                    <p key={i} style={{ fontSize: 12, color: p.color, margin: "2px 0" }}>
-                        {p.name}: <strong>{typeof p.value === "number" ? p.value.toFixed(2) : p.value}</strong>
-                    </p>
-                ))}
-            </div>
-        );
-    };
-
-    const tooltipStyle = {
-        backgroundColor: "#fff", border: "1px solid #e5e7eb",
-        borderRadius: "12px", padding: "12px 16px",
-        boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
-    };
-
     // ── Handlers ──────────────────────────────────────────────────────────────
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setFormError("");
-        const payload: any = {
-            timestamp: `${formData.tanggal}T${formData.jam}:00`,
-            hari_ke: parseInt(formData.hari_ke) || 1,
+
+        // Parse waktu lokal input user ke ISO UTC string
+        let timestampIso = new Date().toISOString();
+        if (formData.tanggal && formData.jam) {
+            const timePart = formData.jam.length === 5 ? `${formData.jam}:00` : formData.jam;
+            const localDate = new Date(`${formData.tanggal}T${timePart}`);
+            if (!isNaN(localDate.getTime())) {
+                const nowTime = Date.now() + 2 * 60 * 1000;
+                if (localDate.getTime() > nowTime) {
+                    setFormError("Waktu pencatatan data sensor tidak boleh melebihi waktu saat ini.");
+                    return;
+                }
+                timestampIso = localDate.toISOString();
+            }
+        }
+
+        const hariKeVal = parseInt(formData.hari_ke, 10);
+        if (isNaN(hariKeVal) || hariKeVal < 1) {
+            setFormError("Hari ke- harus berupa angka bulat minimal 1.");
+            return;
+        }
+
+        const payload = {
+            timestamp: timestampIso,
+            hari_ke: hariKeVal,
             suhu: parseFloat(formData.suhu) || 0,
             kelembaban: parseFloat(formData.kelembaban) || 0,
             amoniak: parseFloat(formData.amoniak) || 0,
         };
-        const result = await createSensorData(payload);
+        const result = await createSensorData(payload, kandangId);
         if (result.success) {
             setFormSuccess("Data sensor berhasil disimpan!");
             setShowForm(false);
-            setFormData({ hari_ke: "", tanggal: new Date().toISOString().split("T")[0], jam: new Date().toTimeString().slice(0, 5), suhu: "", kelembaban: "", amoniak: "" });
+            const { tanggal, jam } = getLocalNow();
+            setFormData({ hari_ke: "", tanggal, jam, suhu: "", kelembaban: "", amoniak: "" });
             refetch();
         } else {
-            setFormError(result.error || "Gagal menyimpan data");
+            let msg = result.error || "Gagal menyimpan data";
+            if (msg.includes("403") || msg.toLowerCase().includes("akses ditolak") || msg.toLowerCase().includes("forbidden")) {
+                msg = "Akses ditolak (403): Anda tidak memiliki izin untuk menginput data sensor ke kandang ini.";
+            } else if (msg.includes("404") || msg.toLowerCase().includes("tidak ditemukan")) {
+                msg = "Kandang tidak ditemukan (404): Periksa kembali kandang yang dipilih.";
+            }
+            setFormError(msg);
         }
     };
 
 
     const formatTimestamp = (ts: string) => {
-        try { return new Date(ts).toLocaleString("id-ID"); } catch { return ts; }
+        try {
+            return new Date(ts).toLocaleString("id-ID", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: false,
+            });
+        } catch {
+            return ts;
+        }
     };
 
-    const ThSort = ({ col, label }: { col: SortKey; label: string }) => (
-        <th
-            className="py-2.5 px-4 text-xs font-semibold text-gray-400 uppercase tracking-wide cursor-pointer select-none"
-            onClick={() => handleSort(col)}
-        >
-            <div className="flex items-center gap-1.5">
-                {label}
-                <SortIcon col={col} sortKey={sortKey} sortDir={sortDir} />
-            </div>
-        </th>
-    );
-
     // ── Loading / Empty guards ─────────────────────────────────────────────────
-    if (status === "loading" || loadingKandang) {
+    if (status === "loading" || kandangLoading) {
         return (
             <div className="flex justify-center py-12">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600" />
@@ -352,7 +495,7 @@ export default function SensorDataPage() {
         );
     }
 
-    if (!kandang) {
+    if (!selectedKandang) {
         return (
             <div className="flex justify-center py-12">
                 <Card>
@@ -368,11 +511,11 @@ export default function SensorDataPage() {
         <div className="space-y-6">
 
             {/* Header */}
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Data Sensor</h1>
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Data Sensor</h1>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                        <p className="text-sm text-gray-400">{kandang.nama}</p>
+                        <p className="text-sm text-gray-400">{selectedKandang.name}</p>
                         <span className="text-gray-300">·</span>
                         <span className={`flex items-center gap-1.5 text-xs ${connected ? "text-green-600" : "text-gray-400"}`}>
                             <span className="relative flex h-2 w-2">
@@ -388,27 +531,47 @@ export default function SensorDataPage() {
                         )}
                     </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                     {/* Tab toggle */}
                     <div className="flex bg-gray-100 rounded-xl p-1 gap-0.5">
                         <button
                             onClick={() => setActiveTab("charts")}
-                            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === "charts" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                            className={`flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === "charts" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
                         >
                             <TrendingUp className="w-4 h-4" /> Grafik
                         </button>
                         <button
                             onClick={() => setActiveTab("table")}
-                            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === "table" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                            className={`flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${activeTab === "table" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
                         >
                             <Table2 className="w-4 h-4" /> Tabel
                         </button>
                     </div>
                     {canInput && (
-                        <Button onClick={() => setShowForm(!showForm)}>
+                        <Button
+                            onClick={() => {
+                                if (!showForm) {
+                                    const { tanggal, jam } = getLocalNow();
+                                    setFormData(prev => ({ ...prev, tanggal, jam }));
+                                    setFormError("");
+                                    setFormSuccess("");
+                                }
+                                setShowForm(!showForm);
+                            }}
+                            className="text-xs sm:text-sm"
+                        >
                             {showForm ? "Tutup" : "+ Input Manual"}
                         </Button>
                     )}
+                    <Button
+                        variant="secondary"
+                        onClick={handleExportCSV}
+                        disabled={exportingCSV || !kandangId}
+                        className="flex items-center gap-1.5 text-xs sm:text-sm"
+                    >
+                        <Download className={`w-3.5 h-3.5 ${exportingCSV ? "animate-spin" : ""}`} />
+                        {exportingCSV ? "Mengekspor..." : "Ekspor CSV"}
+                    </Button>
                 </div>
             </div>
 
@@ -425,10 +588,10 @@ export default function SensorDataPage() {
                     <StatCard label="Avg Amoniak" value={stats.avgAmmo} unit="ppm"
                         icon={<Wind className="w-4 h-4" />}
                         iconBg="bg-orange-50" iconColor="text-orange-500" topBar="bg-orange-400" />
-                    <StatCard label="Populasi" value={stats.latestPopulasi?.toLocaleString() ?? "-"} unit="ekor"
+                    <StatCard label="Populasi" value={effectivePopulasi != null ? effectivePopulasi.toLocaleString() : "-"} unit="ekor"
                         icon={<Users className="w-4 h-4" />}
                         iconBg="bg-emerald-50" iconColor="text-emerald-500" topBar="bg-emerald-400" />
-                    <StatCard label="Total Kematian" value={String(stats.totalDeath)} unit="ekor"
+                    <StatCard label="Kematian Hari Ini" value={String(todayDeathTotal)} unit="ekor"
                         icon={<HeartCrack className="w-4 h-4" />}
                         iconBg="bg-red-50" iconColor="text-red-500" topBar="bg-red-400" />
                     <StatCard label="Total Data" value={String(total)}
@@ -457,7 +620,7 @@ export default function SensorDataPage() {
                         </button>
                     ))}
                     {chartPreset === "custom" && (
-                        <div className="flex items-center gap-2 ml-1">
+                        <div className="flex flex-wrap items-center gap-2 sm:ml-1">
                             <input type="date" value={chartCustomStart} onChange={e => setChartCustomStart(e.target.value)}
                                 className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/30 text-gray-600" />
                             <span className="text-gray-300">–</span>
@@ -504,26 +667,48 @@ export default function SensorDataPage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Hari Ke-</label>
-                                    <Input type="number" name="hari_ke" value={formData.hari_ke} onChange={e => setFormData({ ...formData, hari_ke: e.target.value })} placeholder="1" />
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        name="hari_ke"
+                                        value={formData.hari_ke}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            if (val === "" || parseInt(val, 10) >= 1) {
+                                                setFormData({ ...formData, hari_ke: val });
+                                            }
+                                        }}
+                                        placeholder="1"
+                                        required
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Tanggal</label>
-                                    <Input type="date" name="tanggal" value={formData.tanggal} onChange={e => setFormData({ ...formData, tanggal: e.target.value })} />
+                                    <Input
+                                        type="date"
+                                        name="tanggal"
+                                        max={getLocalNow().tanggal}
+                                        value={formData.tanggal}
+                                        onChange={e => setFormData({ ...formData, tanggal: e.target.value })}
+                                    />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1.5">Jam</label>
-                                    <Input type="time" name="jam" value={formData.jam} onChange={e => setFormData({ ...formData, jam: e.target.value })} />
+                                    <Input
+                                        type="time"
+                                        name="jam"
+                                        max={formData.tanggal === getLocalNow().tanggal ? getLocalNow().jam : undefined}
+                                        value={formData.jam}
+                                        onChange={e => setFormData({ ...formData, jam: e.target.value })}
+                                    />
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                {[
-                                    { label: "Suhu (°C)", name: "suhu", step: "0.1", placeholder: "28.5" },
-                                    { label: "Kelembaban (%)", name: "kelembaban", step: "0.1", placeholder: "72" },
-                                    { label: "Amoniak (ppm)", name: "amoniak", step: "0.001", placeholder: "3.2" },
-                                ].map(f => (
+{SENSOR_FIELDS.map(f => (
                                     <div key={f.name}>
                                         <label className="block text-sm font-medium text-gray-700 mb-1.5">{f.label}</label>
-                                        <Input type="number" step={f.step} name={f.name} value={(formData as any)[f.name]} onChange={e => setFormData({ ...formData, [f.name]: e.target.value })} placeholder={f.placeholder} />
+                                        <Input type="number" step={f.step} name={f.name} value={formData[f.name]} onChange={e => setFormData(prev => ({ ...prev, [f.name]: e.target.value }))} placeholder={f.placeholder} />
                                     </div>
                                 ))}
                             </div>
@@ -561,12 +746,12 @@ export default function SensorDataPage() {
                         {/* Suhu & Kelembaban */}
                         <Card>
                             <CardHeader className="border-b border-gray-100">
-                                <div className="flex items-center justify-between gap-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                                     <div>
                                         <CardTitle className="text-base">Suhu & Kelembaban</CardTitle>
                                         {chartDateRange && <p className="text-[11px] text-gray-400 mt-0.5">{chartDateRange}</p>}
                                     </div>
-                                    <div className="flex items-center gap-4 text-xs text-gray-500">
+                                    <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-gray-500">
                                         <span className="flex items-center gap-2">
                                             <span className="w-3 h-1 rounded-full bg-orange-400 inline-block" />
                                             Suhu (°C)
@@ -592,10 +777,10 @@ export default function SensorDataPage() {
                                             </linearGradient>
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                                        <XAxis dataKey="time" tick={<CustomXTick />} stroke="#d1d5db" height={45} interval="preserveStartEnd" />
+                                        <XAxis dataKey="time" tick={(props) => <ChartTick {...props} data={chartData} />} stroke="#d1d5db" height={45} interval="preserveStartEnd" />
                                         <YAxis yAxisId="s" domain={["auto", "auto"]} tick={{ fontSize: 11 }} stroke="#f97316" />
                                         <YAxis yAxisId="h" orientation="right" domain={[0, 100]} tick={{ fontSize: 11 }} stroke="#3b82f6" />
-                                        <Tooltip content={<CustomTooltipContent />} />
+                                        <Tooltip content={<ChartTooltipContent />} />
                                         <Area yAxisId="s" type="monotone" dataKey="suhu" stroke="#f97316" strokeWidth={2} fill="url(#gSuhu)" name="Suhu (°C)" />
                                         <Area yAxisId="h" type="monotone" dataKey="kelembaban" stroke="#3b82f6" strokeWidth={2} fill="url(#gHum)" name="Kelembaban (%)" />
                                     </AreaChart>
@@ -623,9 +808,9 @@ export default function SensorDataPage() {
                                             </linearGradient>
                                         </defs>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                                        <XAxis dataKey="time" tick={<CustomXTick />} stroke="#d1d5db" height={45} interval="preserveStartEnd" />
+                                        <XAxis dataKey="time" tick={(props) => <ChartTick {...props} data={chartData} />} stroke="#d1d5db" height={45} interval="preserveStartEnd" />
                                         <YAxis tick={{ fontSize: 11 }} stroke="#d1d5db" />
-                                        <Tooltip content={<CustomTooltipContent />} />
+                                        <Tooltip content={<ChartTooltipContent />} />
                                         <Area type="monotone" dataKey="amoniak" stroke="#ef4444" strokeWidth={2} fill="url(#gAmmo)" name="Amoniak (ppm)" dot={{ r: 3, fill: "#ef4444" }} />
                                     </AreaChart>
                                 </ResponsiveContainer>
@@ -640,7 +825,7 @@ export default function SensorDataPage() {
             {activeTab === "table" && (
                 <Card>
                     {/* Header: title + count (left) | filter toggle (right) */}
-                    <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-gray-100">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-4 border-b border-gray-100">
                         <div className="flex items-center gap-2">
                             <CardTitle className="text-base">Riwayat Data Sensor</CardTitle>
                             <span className="text-sm text-gray-400">{total.toLocaleString("id-ID")} data</span>
@@ -670,8 +855,14 @@ export default function SensorDataPage() {
                                     <input
                                         type="number"
                                         min={1}
+                                        step={1}
                                         value={hariKeFilter}
-                                        onChange={e => setHariKeFilter(e.target.value)}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            if (val === "" || parseInt(val, 10) >= 1) {
+                                                setHariKeFilter(val);
+                                            }
+                                        }}
                                         placeholder="contoh: 5"
                                         className="w-24 text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-green-500/30 text-gray-600"
                                     />
@@ -679,7 +870,7 @@ export default function SensorDataPage() {
 
                                 {/* Rentang Waktu */}
                                 <div className="flex flex-col gap-1">
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                         <div className="flex flex-col gap-0.5">
                                             <span className="text-[10px] text-gray-400">Dari Tanggal</span>
                                             <input
@@ -740,19 +931,19 @@ export default function SensorDataPage() {
                             </div>
                         ) : (
                             <div className="overflow-x-auto relative">
-                                <table className="w-full text-sm">
+                                <table className="w-full min-w-[720px] text-sm">
                                     <thead>
                                         <tr className="bg-gray-50/80">
-                                            <ThSort col="hari_ke" label="Hari" />
-                                            <ThSort col="timestamp" label="Waktu" />
-                                            <ThSort col="suhu" label="Suhu" />
-                                            <ThSort col="kelembaban" label="Kelembaban" />
-                                            <ThSort col="amoniak" label="Amoniak (ppm)" />
-                                            <ThSort col="populasi" label="Populasi" />
+                                            <SensorThSort col="hari_ke" label="Hari" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+                                            <SensorThSort col="timestamp" label="Waktu" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+                                            <SensorThSort col="suhu" label="Suhu" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+                                            <SensorThSort col="kelembaban" label="Kelembaban" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+                                            <SensorThSort col="amoniak" label="Amoniak (ppm)" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
+                                            <SensorThSort col="populasi" label="Populasi" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-50">
-                                        {processedData.map((row: any) => (
+                                        {processedData.map((row) => (
                                             <tr key={row.id} className="hover:bg-gray-50/60 transition-colors">
                                                 <td className="py-3 px-4 text-sm text-gray-600">H-{row.hari_ke}</td>
                                                 <td className="py-3 px-4 text-xs text-gray-500 whitespace-nowrap">{formatTimestamp(row.timestamp)}</td>
@@ -773,9 +964,9 @@ export default function SensorDataPage() {
 
                         {/* Pagination */}
                         {!loading && totalPages >= 1 && (
-                            <div className="flex items-center justify-between px-4 py-6 border-t border-gray-100">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-4 sm:py-6 border-t border-gray-100">
                                 {/* Left: info + per-page */}
-                                <div className="flex items-center gap-3">
+                                <div className="flex flex-wrap items-center gap-3">
                                     <p className="text-xs text-gray-400">
                                         Halaman <span className="font-semibold text-gray-700">{currentPage}</span> dari{" "}
                                         <span className="font-semibold text-gray-700">{totalPages}</span>
@@ -795,7 +986,7 @@ export default function SensorDataPage() {
                                         <span>baris</span>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-1">
+                                <div className="flex flex-wrap items-center gap-1">
                                     <button
                                         onClick={() => setCurrentPage(1)}
                                         disabled={currentPage === 1}

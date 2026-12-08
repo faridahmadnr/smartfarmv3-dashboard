@@ -14,6 +14,7 @@ import {
     useNotifications, useMarkNotificationAsRead,
     useMarkAllNotificationsAsRead, Notification,
 } from "@/hooks/useApi";
+import { useKandangStore } from "@/store/useKandangStore";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -34,9 +35,9 @@ function formatDate(ts: string) {
     });
 }
 
-function parseData(raw?: string | null): Record<string, any> {
+function parseData(raw?: string | null): Record<string, unknown> {
     if (!raw) return {};
-    try { return JSON.parse(raw); } catch { return {}; }
+    try { return JSON.parse(raw) as Record<string, unknown>; } catch { return {}; }
 }
 
 function stripEmoji(str: string) {
@@ -89,7 +90,7 @@ const DEFAULT_CONFIG = TYPE_CONFIG.system;
 
 // ─── Detail chips ─────────────────────────────────────────────────────────────
 
-function ClassificationDetail({ data }: { data: Record<string, any> }) {
+function ClassificationDetail({ data }: { data: Record<string, unknown> }) {
     const suhu = data.Suhu ?? data.suhu;
     const hum = data.Kelembaban ?? data.kelembaban;
     const ammo = data.Amoniak ?? data.amoniak;
@@ -115,9 +116,9 @@ function ClassificationDetail({ data }: { data: Record<string, any> }) {
     );
 }
 
-function ForecastDetail({ data }: { data: Record<string, any> }) {
+function ForecastDetail({ data }: { data: Record<string, unknown> }) {
     const death = data.predicted_death;
-    if (death === undefined) return null;
+    if (typeof death !== "number" && typeof death !== "string") return null;
 
     return (
         <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -143,7 +144,7 @@ function NotifItem({
 
     return (
         <div
-            className={`flex gap-4 px-5 py-4 border-l-4 transition-colors ${cfg.accentBorder} ${isRead ? "bg-white" : "bg-gray-50/60 cursor-pointer"} hover:bg-gray-50/80`}
+            className={`flex gap-3 sm:gap-4 px-4 sm:px-5 py-4 border-l-4 transition-colors ${cfg.accentBorder} ${isRead ? "bg-white" : "bg-gray-50/60 cursor-pointer"} hover:bg-gray-50/80`}
             onClick={() => !isRead && onMarkRead(notif.id)}
         >
             <div className={`flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center ${cfg.iconBg} ${cfg.iconColor}`}>
@@ -151,7 +152,7 @@ function NotifItem({
             </div>
 
             <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col sm:flex-row items-start justify-between gap-2 sm:gap-3">
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 mb-0.5">
                             <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cfg.labelBg} ${cfg.labelText}`}>
@@ -183,7 +184,7 @@ function NotifItem({
                         )}
                     </div>
 
-                    <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                    <div className="flex flex-col items-start sm:items-end gap-2 flex-shrink-0">
                         <span className="text-[11px] text-gray-400 whitespace-nowrap">{timeAgo(notif.created_at)}</span>
                         <span className="text-[10px] text-gray-300">{formatDate(notif.created_at)}</span>
                         {!isRead && (
@@ -225,7 +226,7 @@ function Pagination({
     }
 
     return (
-        <div className="flex items-center justify-center gap-1 px-5 py-3 border-t border-gray-100">
+        <div className="flex flex-wrap items-center justify-center gap-1 px-4 sm:px-5 py-3 border-t border-gray-100">
             <button
                 onClick={() => onPageChange(page - 1)}
                 disabled={page === 1}
@@ -265,18 +266,32 @@ const PAGE_SIZE = 20;
 
 export default function NotificationsPage() {
     const { status } = useSession();
+
+    // ── Kandang terpilih dari switcher navbar ─────────────────────────────────
+    const selectedKandang = useKandangStore((s) => s.selectedKandang);
+    const kandangId = selectedKandang?.id;
+
     const [page, setPage] = useState(1);
     const [filter, setFilter] = useState<"all" | "unread">("all");
     const [localReadIds, setLocalReadIds] = useState<Set<string>>(new Set());
 
-    const { data: notifData, loading, error, refetch } = useNotifications(page, PAGE_SIZE);
+    const { data: notifData, loading, error, refetch } = useNotifications(page, PAGE_SIZE, kandangId);
+
+    // Reset ke halaman 1 saat kandang berubah
+    useEffect(() => {
+        const id = setTimeout(() => {
+            setPage(1);
+            setLocalReadIds(new Set());
+        }, 0);
+        return () => clearTimeout(id);
+    }, [kandangId]);
     const { mutate: markAsRead } = useMarkNotificationAsRead();
     const { mutate: markAllAsRead, loading: markingAll } = useMarkAllNotificationsAsRead();
 
     const { newNotificationCount } = useRealtimeNotifications();
     useEffect(() => {
         if (newNotificationCount > 0) refetch();
-    }, [newNotificationCount]);
+    }, [newNotificationCount, refetch]);
 
     useTick();
 
@@ -285,9 +300,7 @@ export default function NotificationsPage() {
     const total = notifData?.total ?? 0;
     const serverUnread = notifData?.unread_count ?? 0;
 
-    const [localUnreadDelta, setLocalUnreadDelta] = useState(0);
-    useEffect(() => { setLocalUnreadDelta(0); }, [notifData]);
-    const effectiveUnread = Math.max(0, serverUnread - localUnreadDelta);
+    const effectiveUnread = Math.max(0, serverUnread - localReadIds.size);
 
     const filtered = filter === "unread"
         ? notifications.filter(n => !n.is_read && !localReadIds.has(n.id))
@@ -298,7 +311,6 @@ export default function NotificationsPage() {
 
     const handleMarkAsRead = async (id: string) => {
         setLocalReadIds(prev => new Set([...prev, id]));
-        setLocalUnreadDelta(prev => prev + 1);
         await markAsRead(id);
     };
 
@@ -316,6 +328,15 @@ export default function NotificationsPage() {
         window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
+    // Jangan fetch jika kandang belum dipilih
+    if (!kandangId) {
+        return (
+            <div className="flex justify-center py-16">
+                <p className="text-sm text-gray-400">Silakan pilih kandang terlebih dahulu.</p>
+            </div>
+        );
+    }
+
     if (status === "loading" || (loading && !notifData)) {
         return (
             <div className="flex justify-center py-16">
@@ -328,9 +349,9 @@ export default function NotificationsPage() {
         <div className="space-y-6">
 
             {/* ── Header ──────────────────────────────────────────────────── */}
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div>
-                    <h1 className="text-xl font-bold text-gray-900">Notifikasi</h1>
+                    <h1 className="text-lg sm:text-xl font-bold text-gray-900">Notifikasi</h1>
                     <p className="text-sm text-gray-500 mt-0.5">
                         {effectiveUnread > 0
                             ? <span><span className="font-semibold text-green-600">{effectiveUnread}</span> belum dibaca</span>
@@ -338,7 +359,7 @@ export default function NotificationsPage() {
                         }
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {effectiveUnread > 0 && (
                         <button
                             onClick={handleMarkAllAsRead}
@@ -361,18 +382,18 @@ export default function NotificationsPage() {
 
             {/* ── Stats ───────────────────────────────────────────────────── */}
             {total > 0 && (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                     {[
                         { label: "Total", value: total, icon: <Bell className="w-4 h-4" />, color: "text-slate-500 bg-slate-50" },
                         { label: "Kondisi Abnormal", value: abnormalOnPage, icon: <AlertTriangle className="w-4 h-4" />, color: "text-amber-500 bg-amber-50" },
                         { label: "Prediksi Kematian", value: deathOnPage, icon: <HeartCrack className="w-4 h-4" />, color: "text-red-500 bg-red-50" },
                     ].map(s => (
-                        <div key={s.label} className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                        <div key={s.label} className="bg-white rounded-xl border border-gray-100 shadow-sm p-3 sm:p-4">
                             <div className="flex items-center justify-between mb-2">
-                                <p className="text-xs text-gray-400">{s.label}</p>
+                                <p className="text-[11px] sm:text-xs text-gray-400">{s.label}</p>
                                 <div className={`p-1.5 rounded-lg ${s.color}`}>{s.icon}</div>
                             </div>
-                            <p className="text-2xl font-bold text-gray-900">{s.value}</p>
+                            <p className="text-lg sm:text-2xl font-bold text-gray-900">{s.value}</p>
                         </div>
                     ))}
                 </div>
@@ -389,8 +410,8 @@ export default function NotificationsPage() {
             {(total > 0 || loading) && (
                 <Card>
                     {/* Tab header */}
-                    <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
-                        <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-gray-100">
+                        <div className="flex flex-wrap items-center gap-1 bg-gray-100 rounded-xl p-1">
                             <button
                                 onClick={() => { setFilter("all"); }}
                                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all ${filter === "all" ? "bg-white shadow-sm text-gray-900" : "text-gray-500 hover:text-gray-700"}`}

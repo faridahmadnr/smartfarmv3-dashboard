@@ -17,9 +17,11 @@ interface Props {
     onClose: () => void;
     onSuccess?: () => void;
     editItem?: DeathReportItem | null;
+    kandangId?: string;
+    currentPopulasi?: number | null;
 }
 
-export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) {
+export function DeathReportModal({ open, onClose, onSuccess, editItem, kandangId, currentPopulasi }: Props) {
     const { data: session } = useSession();
     const isEdit = !!editItem;
 
@@ -42,7 +44,7 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) 
         } else {
             setCount(1);
             setNotes("");
-            setTimestamp(todayStr);
+            setTimestamp(new Date().toISOString().slice(0, 16));
         }
         setError(null);
     }, [editItem, open]);
@@ -50,6 +52,18 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!session?.accessToken) return;
+
+        if (!isEdit && currentPopulasi !== undefined && currentPopulasi !== null) {
+            if (currentPopulasi <= 0) {
+                setError("Tidak dapat melaporkan kematian karena sisa populasi ayam saat ini 0 ekor.");
+                return;
+            }
+            if (count > currentPopulasi) {
+                setError(`Jumlah kematian (${count}) melebihi sisa populasi ayam (${currentPopulasi} ekor).`);
+                return;
+            }
+        }
+
         setLoading(true);
         setError(null);
         try {
@@ -59,9 +73,9 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) 
                 timestamp: new Date(timestamp).toISOString(),
             };
             if (isEdit && editItem) {
-                await deathReportsApi.update(editItem.id, payload, session.accessToken);
+                await deathReportsApi.update(editItem.id, payload, session.accessToken, kandangId);
             } else {
-                await deathReportsApi.report(payload, session.accessToken);
+                await deathReportsApi.report({ ...payload, kandang_id: kandangId }, session.accessToken);
             }
             setSubmitted(true);
             setTimeout(() => {
@@ -69,8 +83,9 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) 
                 onSuccess?.();
                 onClose();
             }, 1000);
-        } catch {
-            setError("Gagal menyimpan laporan");
+        } catch (err: unknown) {
+            const msg = (err as Error)?.message || "Gagal menyimpan laporan";
+            setError(msg);
         } finally {
             setLoading(false);
         }
@@ -81,8 +96,8 @@ export function DeathReportModal({ open, onClose, onSuccess, editItem }: Props) 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden">
-                <div className="h-1.5 w-full bg-red-500" />
+            <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                <div className="h-1.5 w-full bg-red-500 rounded-t-2xl" />
                 <div className="p-6">
                     <div className="flex items-center justify-between mb-5">
                         <div className="flex items-center gap-2.5">

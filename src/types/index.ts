@@ -1,6 +1,8 @@
 // API Response Types matching FastAPI backend
 
-export type UserRole = 'admin' | 'pemilik' | 'peternak';
+export type UserRole = 'admin' | 'owner' | 'peternak';
+
+export type BackendRole = 'admin' | 'pemilik' | 'peternak';
 
 export interface User {
     id: string;
@@ -11,6 +13,10 @@ export interface User {
     role: UserRole;
     is_active: boolean;
     pemilik_id?: string;
+    pemilik?: {
+        id: string;
+        full_name: string;
+    };
     created_by_id?: string;
     created_at: string;
     updated_at: string;
@@ -21,7 +27,7 @@ export interface LoginUserInfo {
     email: string;
     username: string;
     full_name: string;
-    role: UserRole;
+    role: BackendRole;
     pemilik_id?: string;
 }
 
@@ -46,6 +52,10 @@ export interface Kandang {
     kode: string;
     lokasi?: string;
     kapasitas?: number;
+    panjang?: number;
+    lebar?: number;
+    luas?: number;
+    tipe_kandang?: "Closed House" | "Open House" | string;
     deskripsi?: string;
     is_active: boolean;
     pemilik_id: string;
@@ -109,6 +119,7 @@ export interface DailyLog {
     id: string;
     kandang_id: string;
     date: string;
+    hari_ke?: number | null;
     pakan?: number;
     minum?: number;
     populasi?: number;
@@ -133,3 +144,57 @@ export interface PaginatedResponse<T> extends ApiResponse<T[]> {
     per_page: number;
     pages: number;
 }
+
+// Peternak Management Types for Pemilik (Owner)
+export interface Peternak {
+    id: string;
+    email: string;
+    username: string;
+    full_name: string;
+    phone?: string | null;
+    role: "peternak";
+    is_active: boolean;
+    pemilik_id: string;
+    created_by_id?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PeternakCreatePayload {
+    email: string;
+    username: string;
+    full_name: string;
+    phone?: string;
+    password: string;
+}
+
+export interface PeternakUpdatePayload {
+    email?: string;
+    username?: string;
+    full_name?: string;
+    phone?: string;
+    is_active?: boolean;
+}
+
+export interface PeternakListParams {
+    page?: number;
+    per_page?: number;
+    is_active?: boolean;
+    search?: string;
+}
+
+export interface PaginationMeta {
+    page: number;
+    per_page: number;
+    total: number;
+    total_pages: number;
+}
+
+export interface PeternakListResponse {
+    success: boolean;
+    message: string;
+    data: Peternak[];
+    meta?: PaginationMeta;
+    errors?: string[] | null;
+}
+

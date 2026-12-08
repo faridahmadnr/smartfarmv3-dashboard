@@ -1,96 +1,95 @@
 "use client";
 
-import { useState } from "react";
-import { useSession } from "next-auth/react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, useMemo } from "react";
+import Link from "next/link";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeleteConfirmModal } from "@/components/ui/modal";
-import Link from "next/link";
+import { RequireAdmin } from "@/components/auth/require-admin";
+import { useRole } from "@/hooks/useRole";
 import { useUsers, useDeleteUser, User } from "@/hooks/useApi";
 
-export default function UsersPage() {
-    const { data: session, status } = useSession();
-    const isAdmin = session?.user?.role === "admin";
-    const isPemilik = session?.user?.role === "pemilik";
+function getRoleBadge(role: string) {
+    switch (role) {
+        case "admin":
+            return <Badge variant="info">Admin</Badge>;
+        case "owner":
+        case "pemilik":
+            return <Badge variant="success">Owner</Badge>;
+        case "peternak":
+            return <Badge variant="warning">Peternak</Badge>;
+        default:
+            return <Badge>{role}</Badge>;
+    }
+}
 
-    const { data: apiData, loading, error, refetch } = useUsers(
-        isPemilik ? { pemilik_id: session?.user?.id } : undefined
-    );
+function isOwnerRole(role: string) {
+    return role === "owner" || role === "pemilik";
+}
+
+function isPeternakRole(role: string) {
+    return role === "peternak";
+}
+
+function UsersContent() {
+    const { isAdmin } = useRole();
+    const { data: apiData, loading, error, refetch } = useUsers();
     const { mutate: deleteUser, loading: isDeleting } = useDeleteUser();
-
     const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
 
-    if (status === "loading" || loading) {
+    const users = apiData?.items || [];
+
+    const ownerMap = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const u of users) {
+            if (isOwnerRole(u.role)) {
+                map.set(u.id, u.full_name || u.username);
+            }
+        }
+        return map;
+    }, [users]);
+
+    if (loading) {
         return (
             <div className="flex justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-600" />
             </div>
         );
     }
 
-    let users = apiData?.items || [];
-
-    // Filter for pemilik
-    if (isPemilik) {
-        users = users.filter(u => u.role === "peternak");
-    }
-
     const handleDelete = async () => {
         if (!deleteTarget) return;
-
         const result = await deleteUser(deleteTarget.id);
-        if (result.success) {
-            refetch();
-        }
+        if (result.success) refetch();
         setDeleteTarget(null);
-    };
-
-    const getRoleBadge = (role: string) => {
-        switch (role) {
-            case "admin":
-                return <Badge variant="info">Admin</Badge>;
-            case "pemilik":
-                return <Badge variant="success">Pemilik</Badge>;
-            case "peternak":
-                return <Badge variant="default">Peternak</Badge>;
-            default:
-                return <Badge>{role}</Badge>;
-        }
     };
 
     return (
         <div className="space-y-6">
-            {/* Delete Modal */}
             <DeleteConfirmModal
                 isOpen={!!deleteTarget}
                 onClose={() => setDeleteTarget(null)}
                 onConfirm={handleDelete}
                 title="Hapus User"
                 message="Apakah Anda yakin ingin menghapus user ini?"
-                itemName={deleteTarget?.full_name}
+                itemName={deleteTarget?.full_name || deleteTarget?.username}
                 isLoading={isDeleting}
             />
 
             {/* Page Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">
-                        {isAdmin ? "Manajemen User" : "Daftar Peternak"}
-                    </h1>
-                    <p className="text-gray-500 mt-1">
-                        {isAdmin
-                            ? "Kelola semua akun pengguna sistem"
-                            : "Kelola peternak di bawah akun Anda"}
-                    </p>
+                    <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Manajemen User</h1>
+                    <p className="text-gray-500 mt-1">Kelola semua akun pengguna sistem</p>
                 </div>
-                {(isAdmin || isPemilik) && (
+                {isAdmin && (
                     <Link href="/users/create">
                         <Button>
                             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                             </svg>
-                            {isAdmin ? "Tambah User" : "Tambah Peternak"}
+                            Tambah User
                         </Button>
                     </Link>
                 )}
@@ -99,7 +98,7 @@ export default function UsersPage() {
             {/* Error */}
             {error && (
                 <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-                    <p className="text-red-700 text-sm">❌ Gagal mengambil data: {error}</p>
+                    <p className="text-red-700 text-sm">Gagal mengambil data: {error}</p>
                 </div>
             )}
 
@@ -114,17 +113,17 @@ export default function UsersPage() {
                         </div>
                         <h3 className="text-lg font-medium text-gray-900 mb-2">Belum ada user</h3>
                         <p className="text-gray-500 mb-4">Mulai dengan menambahkan user baru</p>
-                        {(isAdmin || isPemilik) && (
+                        {isAdmin && (
                             <Link href="/users/create">
-                                <Button>{isAdmin ? "Tambah User" : "Tambah Peternak"}</Button>
+                                <Button>Tambah User</Button>
                             </Link>
                         )}
                     </CardContent>
                 </Card>
             )}
 
-            {/* Stats - Only Admin */}
-            {isAdmin && users.length > 0 && (
+            {/* Stats */}
+            {users.length > 0 && (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <Card>
                         <CardContent className="p-4">
@@ -136,23 +135,23 @@ export default function UsersPage() {
                         <CardContent className="p-4">
                             <div className="text-sm text-gray-500">Admin</div>
                             <div className="text-2xl font-bold text-blue-600 mt-1">
-                                {users.filter(u => u.role === "admin").length}
+                                {users.filter((u) => u.role === "admin").length}
                             </div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="p-4">
-                            <div className="text-sm text-gray-500">Pemilik</div>
+                            <div className="text-sm text-gray-500">Owner</div>
                             <div className="text-2xl font-bold text-green-600 mt-1">
-                                {users.filter(u => u.role === "pemilik").length}
+                                {users.filter((u) => isOwnerRole(u.role)).length}
                             </div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="p-4">
                             <div className="text-sm text-gray-500">Peternak</div>
-                            <div className="text-2xl font-bold text-gray-600 mt-1">
-                                {users.filter(u => u.role === "peternak").length}
+                            <div className="text-2xl font-bold text-amber-600 mt-1">
+                                {users.filter((u) => isPeternakRole(u.role)).length}
                             </div>
                         </CardContent>
                     </Card>
@@ -164,14 +163,14 @@ export default function UsersPage() {
                 <Card>
                     <CardContent className="p-0">
                         <div className="overflow-x-auto">
-                            <table className="w-full">
+                            <table className="w-full min-w-[760px]">
                                 <thead>
                                     <tr className="border-b border-gray-200">
                                         <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">User</th>
                                         <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Role</th>
                                         <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Contact</th>
                                         <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Status</th>
-                                        <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Actions</th>
+                                        <th className="text-left py-4 px-6 text-sm font-medium text-gray-500">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -181,11 +180,11 @@ export default function UsersPage() {
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
                                                         <span className="text-sm font-medium text-green-700">
-                                                            {user.full_name.charAt(0).toUpperCase()}
+                                                            {(user.full_name || user.username || "U").charAt(0).toUpperCase()}
                                                         </span>
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-medium text-gray-900">{user.full_name}</p>
+                                                        <p className="text-sm font-medium text-gray-900">{user.full_name || user.username}</p>
                                                         <p className="text-xs text-gray-500">@{user.username}</p>
                                                     </div>
                                                 </div>
@@ -193,9 +192,9 @@ export default function UsersPage() {
                                             <td className="py-4 px-6">
                                                 <div className="flex flex-col gap-1">
                                                     {getRoleBadge(user.role)}
-                                                    {user.role === "peternak" && user.pemilik && (
-                                                        <span className="text-xs text-gray-400">
-                                                            Pemilik: {user.pemilik.full_name}
+                                                    {isPeternakRole(user.role) && (user.pemilik?.full_name || (user.pemilik_id ? ownerMap.get(user.pemilik_id) : null)) && (
+                                                        <span className="text-xs text-gray-500">
+                                                            Pemilik: {user.pemilik?.full_name || ownerMap.get(user.pemilik_id!)}
                                                         </span>
                                                     )}
                                                 </div>
@@ -240,5 +239,13 @@ export default function UsersPage() {
                 </Card>
             )}
         </div>
+    );
+}
+
+export default function UsersPage() {
+    return (
+        <RequireAdmin>
+            <UsersContent />
+        </RequireAdmin>
     );
 }
